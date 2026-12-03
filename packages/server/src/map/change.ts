@@ -7,7 +7,7 @@ import type { ReferenceIndex } from "../graph/references.js";
 import { resolveBindings, type ResolvedBindings } from "./bindings.js";
 import { ComponentTree } from "./ownership.js";
 import { resolveReferences } from "./resolve.js";
-import { deriveDelegations, fileCounts, undeclaredRule } from "./rules.js";
+import { deriveDelegations, fileCounts, resolveEvidence, undeclaredRule } from "./rules.js";
 import type {
   CallSite,
   CrossingChange,
@@ -39,6 +39,8 @@ export interface ChangeInput {
   nodes: ChangeNode[];
   files: { path: string; status: string; oldPath?: string }[];
   changedLines: (file: string) => LineRange[];
+  /** Whether the head has the file: an interface's evidence is placed where the head holds it. */
+  fileExists: (file: string) => boolean;
 }
 
 export function compareVersions(input: ChangeInput, baseSha: string): MapChange {
@@ -69,7 +71,7 @@ export function compareVersions(input: ChangeInput, baseSha: string): MapChange 
     ...componentChanges(input, tree),
     crossings: crossed,
     surfaces,
-    ...delegationChanges(tree, input.base, bound, crossed, surfaces),
+    ...delegationChanges({ tree, base: input.base, bound, fileExists: input.fileExists }, crossed, surfaces),
     touched: touched(input, bound, changed, changedPaths),
   };
 }
@@ -109,14 +111,21 @@ function siteGuard(
     [...(targets.get(`${iface}\0${site.symbol}`) ?? [])].some((f) => changedPaths.has(f));
 }
 
+/** What the head's delegations are derived from, next to the base map. */
+interface HeadSide {
+  tree: ComponentTree;
+  base: ResolvedMap;
+  bound: ResolvedBindings;
+  fileExists: (file: string) => boolean;
+}
+
 const delegationKey = (d: Delegation) => `${d.interface}\0${d.side}\0${d.outer}\0${d.inner}`;
 
 /** Delegations the head has and the base map lacks, and the reverse. The head's
- *  sites are the base's minus the removed ones plus the added ones. */
+ *  sites are the base's minus the removed ones plus the added ones, and its
+ *  evidence is the files the head holds. */
 function delegationChanges(
-  tree: ComponentTree,
-  base: ResolvedMap,
-  bound: ResolvedBindings,
+  { tree, base, bound, fileExists }: HeadSide,
   crossed: CrossingChange[],
   surfaces: NewSurface[],
 ): Pick<MapChange, "delegations" | "removedDelegations"> {
@@ -124,6 +133,7 @@ function delegationChanges(
   const head = base.interfaces.map((i) => ({
     ...i,
     bindings: bound.bindings.get(i.id) ?? [],
+    evidenceFiles: resolveEvidence(i, tree, fileExists).files,
     sites: [
       ...i.sites.filter((s) => !removed.has(`${i.id}\0${siteKey(s)}`)),
       ...crossed.filter((c) => c.interface === i.id).flatMap((c) => c.added),

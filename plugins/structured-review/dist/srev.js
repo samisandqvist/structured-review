@@ -417,8 +417,13 @@ function fileSummary(files) {
 function named(id, criticality, description) {
   return `${id} [${criticality}]${description ? ` ${description}` : ""}`;
 }
+var SOURCES = {
+  manifest: "from the component manifest",
+  map: "from the repository's component map",
+  inferred: "inferred"
+};
 function prettyShape(shape) {
-  const lines = [`Components (${shape.source === "manifest" ? "from the component manifest" : "inferred"}):`];
+  const lines = [`Components (${SOURCES[shape.source]}):`];
   for (const c of shape.components) {
     lines.push(`  ${named(c.id, c.criticality, c.description)}: ${fileSummary(c.files)}`);
     if (c.changedContracts.length) lines.push(`    contracts changed: ${c.changedContracts.join(", ")}`);
@@ -459,14 +464,18 @@ async function getMapEvidence(base, sessionId, opts) {
   const qs = query.size ? `?${query}` : "";
   return (await request(`${mapPath(base, sessionId)}/evidence${qs}`)).body;
 }
-async function checkMap(base, sessionId, model) {
-  const { body } = await request(`${mapPath(base, sessionId)}/check`, { method: "POST", body: JSON.stringify(model) });
-  return body.report;
+var target = (source, path, repositoryPath) => source === "repository" ? { url: repositoryPath } : { url: path, body: JSON.stringify(source.model) };
+async function checkMap(base, sessionId, source) {
+  const root = mapPath(base, sessionId);
+  const { url, body } = target(source, `${root}/check`, `${root}/repository/check`);
+  return (await request(url, { method: "POST", ...body ? { body } : {} })).body;
 }
-async function submitMap(base, sessionId, model) {
-  const { status, body } = await request(mapPath(base, sessionId), { method: "PUT", body: JSON.stringify(model) });
-  const { report, change } = body;
-  return { ok: status === 200, report, ...change ? { change } : {} };
+async function submitMap(base, sessionId, source) {
+  const root = mapPath(base, sessionId);
+  const { url, body } = target(source, root, `${root}/repository`);
+  const res = await request(url, { method: "PUT", ...body ? { body } : {} });
+  const { report, files, change } = res.body;
+  return { ok: res.status === 200, report, ...files ? { files } : {}, ...change ? { change } : {} };
 }
 async function getMap(base, sessionId) {
   return (await request(mapPath(base, sessionId))).body;
@@ -576,25 +585,36 @@ async function evidenceCommand(base, flags) {
   });
   return { json: evidence, pretty: prettyEvidence(evidence) };
 }
+function modelSource(flags) {
+  return typeof flags.model === "string" && flags.model !== "" ? { model: readModel(flags.model) } : "repository";
+}
+var filesLine = (files) => files ? [`map files: ${files.join(", ")}`] : [];
 async function checkCommand(base, flags) {
   const sessionId = flag(flags, "session");
-  const report = await checkMap(base, sessionId, readModel(flag(flags, "model")));
+  const { report, files } = await checkMap(base, sessionId, modelSource(flags));
   if (!report.ok) process.exitCode = 1;
-  return { json: { report }, pretty: prettyReport(report) };
+  return {
+    json: { report, ...files ? { files } : {} },
+    pretty: [...filesLine(files), prettyReport(report)].join("\n")
+  };
 }
 async function submitCommand(base, flags) {
   const sessionId = flag(flags, "session");
-  const { ok, report, change } = await submitMap(base, sessionId, readModel(flag(flags, "model")));
+  const { ok, report, files, change } = await submitMap(base, sessionId, modelSource(flags));
   const url = mapUrl(base, sessionId);
   if (!ok) {
     process.exitCode = 1;
-    return { json: { ok, report }, pretty: `map not stored
-${prettyReport(report)}` };
+    return { json: { ok, report }, pretty: ["map not stored", ...filesLine(files), prettyReport(report)].join("\n") };
   }
   if (flags.open) openInBrowser(url);
   return {
-    json: { ok, url, report, ...change ? { change } : {} },
-    pretty: [`map stored: ${url}`, prettyReport(report), ...change ? [prettyChange(change)] : []].join("\n")
+    json: { ok, url, report, ...files ? { files } : {}, ...change ? { change } : {} },
+    pretty: [
+      `map stored: ${url}`,
+      ...filesLine(files),
+      prettyReport(report),
+      ...change ? [prettyChange(change)] : []
+    ].join("\n")
   };
 }
 async function getCommand(base, flags) {
@@ -649,8 +669,8 @@ var USAGE = `usage:
   srev comments --session <id>
   srev wait --session <id> [--until reviewed|commented] [--interval sec] [--timeout sec]
   srev map evidence --session <id> [--within <path>] [--full]
-  srev map check --session <id> --model <file.json>
-  srev map submit --session <id> --model <file.json> [--open]
+  srev map check --session <id> [--model <file.json>]    # without --model: the repository's component-map.json
+  srev map submit --session <id> [--model <file.json>] [--open]
   srev map get --session <id>
   srev map export --session <id> [--out <file.html>]
   srev gc [--repo <path>] [--all]

@@ -11,7 +11,7 @@ interface ShapeFile {
 }
 
 export interface ChangeShape {
-  source: "manifest" | "inferred";
+  source: "manifest" | "map" | "inferred";
   warnings: string[];
   components: {
     id: string;
@@ -43,8 +43,14 @@ function named(id: string, criticality: Criticality, description?: string): stri
   return `${id} [${criticality}]${description ? ` ${description}` : ""}`;
 }
 
+const SOURCES: Record<ChangeShape["source"], string> = {
+  manifest: "from the component manifest",
+  map: "from the repository's component map",
+  inferred: "inferred",
+};
+
 export function prettyShape(shape: ChangeShape): string {
-  const lines = [`Components (${shape.source === "manifest" ? "from the component manifest" : "inferred"}):`];
+  const lines = [`Components (${SOURCES[shape.source]}):`];
   for (const c of shape.components) {
     lines.push(`  ${named(c.id, c.criticality, c.description)}: ${fileSummary(c.files)}`);
     if (c.changedContracts.length) lines.push(`    contracts changed: ${c.changedContracts.join(", ")}`);

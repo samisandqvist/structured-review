@@ -92,6 +92,7 @@ function compare(over: Partial<Omit<ChangeInput, "model" | "base">> = {}) {
       nodes: [],
       files: CHANGED_CODE,
       changedLines: () => [],
+      fileExists: () => true,
       ...over,
     },
     "abc123",
@@ -303,6 +304,7 @@ describe("compareVersions delegations", () => {
         nodes: [],
         files: [...CHANGED_CODE, { path: "src/store/cache.ts", status: "modified" }],
         changedLines: () => [],
+        fileExists: () => true,
       },
       "abc123",
     );
@@ -330,6 +332,7 @@ describe("compareVersions delegations", () => {
         nodes: [],
         files: CHANGED_CODE,
         changedLines: () => [],
+        fileExists: () => true,
       },
       "abc123",
     );
@@ -399,6 +402,7 @@ describe("components the change adds or removes", () => {
         nodes: [],
         files,
         changedLines: () => [],
+        fileExists: () => true,
       },
       "abc123",
     );
@@ -416,5 +420,44 @@ describe("components the change adds or removes", () => {
     const change = compare({ head: index(refs, defs) });
     expect(change.removedComponents).toEqual(["core"]);
     expect(change.addedComponents).toEqual([]);
+  });
+});
+
+describe("compareVersions evidence the change adds", () => {
+  const nested = {
+    ...MODEL,
+    components: [
+      ...MODEL.components,
+      { id: "hooks", name: "Hooks", parent: "api", paths: ["src/api/hooks.ts"], meaning: "webhook" },
+      { id: "routes", name: "Routes", parent: "api", paths: ["src/api/handler.ts"], meaning: "routes" },
+    ],
+    interfaces: MODEL.interfaces.map((i) => (i.id === "hook" ? { ...i, evidence: ["src/api/hooks.ts"] } : i)),
+  };
+  const atBase = (file: string) => file !== "src/api/hooks.ts";
+  const base = checkMap(nested, index(BASE_REFS), atBase);
+  const compareWith = (fileExists: (file: string) => boolean) =>
+    compareVersions(
+      {
+        model: base.model,
+        base: base.map,
+        head: index(BASE_REFS),
+        nodes: [],
+        files: [{ path: "src/api/hooks.ts", status: "added" }],
+        changedLines: () => [],
+        fileExists,
+      },
+      "abc123",
+    );
+
+  it("places an interface in the part that holds its evidence at the head", () => {
+    expect(base.map.delegations.filter((d) => d.interface === "hook")).toEqual([]);
+    expect(compareWith(() => true).delegations).toEqual([
+      { interface: "hook", side: "provided", outer: "api", inner: "hooks" },
+      { interface: "hook", side: "provided", outer: "app", inner: "api" },
+    ]);
+  });
+
+  it("adds no delegation for evidence the head lacks too", () => {
+    expect(compareWith(atBase).delegations).toEqual([]);
   });
 });

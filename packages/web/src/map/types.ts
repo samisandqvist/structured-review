@@ -157,6 +157,8 @@ export interface ResolvedMap {
   delegations: Delegation[];
   report: CheckReport;
   change?: MapChange;
+  /** Set on a map the repository commits: the map files it was joined from. */
+  files?: string[];
 }
 
 export interface StoredMapResponse {

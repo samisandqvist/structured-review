@@ -137,8 +137,9 @@ describe("contractKindFor", () => {
   });
 });
 
-describe("loadComponentMap", () => {
-  let root: string;
+/** A repository with project roots at three depths; returns its path once a test runs. */
+function useProjectRoots(): () => string {
+  let root = "";
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "srev-components-"));
     for (const dir of ["services/api", "services/api/packages/client", "web"])
@@ -149,28 +150,106 @@ describe("loadComponentMap", () => {
     writeFileSync(join(root, "web/package.json"), "{}");
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+  return () => root;
+}
+
+describe("loadComponentMap", () => {
+  const at = useProjectRoots();
 
   it("infers components from project roots below the repository root, deepest first", () => {
-    expect(inferComponents(root).map((c) => c.id)).toEqual(["services/api/packages/client", "services/api", "web"]);
-    const map = loadComponentMap(root);
+    expect(inferComponents(at()).map((c) => c.id)).toEqual(["services/api/packages/client", "services/api", "web"]);
+    const map = loadComponentMap(at());
     expect(map.source).toBe("inferred");
     expect(map.warnings).toEqual([]);
     expect(componentFor("services/api/packages/client/index.ts", map)).toBe("services/api/packages/client");
   });
 
   it("uses a usable manifest", () => {
-    writeFileSync(join(root, MANIFEST_FILE), manifest([{ id: "web", paths: ["web/**"] }]));
-    const map = loadComponentMap(root);
+    writeFileSync(join(at(), MANIFEST_FILE), manifest([{ id: "web", paths: ["web/**"] }]));
+    const map = loadComponentMap(at());
     expect(map.source).toBe("manifest");
     expect(map.components.map((c) => c.id)).toEqual(["web"]);
   });
 
   it("falls back to inference, with the reasons, when the manifest has no usable component", () => {
-    writeFileSync(join(root, MANIFEST_FILE), manifest([{ id: "web" }]));
-    const map = loadComponentMap(root);
+    writeFileSync(join(at(), MANIFEST_FILE), manifest([{ id: "web" }]));
+    const map = loadComponentMap(at());
     expect(map.source).toBe("inferred");
     expect(map.components.length).toBe(3);
     expect(map.warnings).toHaveLength(2);
     expect(map.warnings[1]).toContain("inferred from project roots");
+  });
+});
+
+describe("loadComponentMap with a committed map", () => {
+  const at = useProjectRoots();
+
+  const MAP = {
+    title: "Platform",
+    components: [
+      { id: "api", name: "API", parent: null, paths: ["services/api/src/"], meaning: "Public HTTP API" },
+      { id: "api.routes", name: "Routes", parent: "api", paths: ["services/api/src/routes/"], meaning: "Routes" },
+      { id: "shop", name: "Shop", parent: null, external: true, meaning: "Calls the API" },
+    ],
+    interfaces: [
+      {
+        id: "orders",
+        name: "Orders",
+        provider: "api",
+        requirers: ["shop"],
+        kind: "http",
+        meaning: "POST /orders",
+        evidence: ["services/api/src/routes/orders.py"],
+      },
+    ],
+  };
+
+  it("uses the map the repository commits, by its own ownership rule", () => {
+    writeFileSync(join(at(), "component-map.json"), JSON.stringify(MAP));
+    const map = loadComponentMap(at());
+    expect(map.source).toBe("map");
+    expect(map.warnings).toEqual([]);
+    expect(componentFor("services/api/src/routes/orders.py", map)).toBe("api.routes");
+    expect(componentFor("services/api/src/main.py", map)).toBe("api");
+    const routes = map.components.find((c) => c.id === "api.routes")!;
+    expect(routes).toMatchObject({ within: ["api"], consumers: ["shop"] });
+    expect(contractKindFor("services/api/src/routes/orders.py", routes)).toBe("Orders (http)");
+  });
+
+  it("leaves the files a committed map does not claim to inferred components", () => {
+    writeFileSync(join(at(), "component-map.json"), JSON.stringify(MAP));
+    const map = loadComponentMap(at());
+    expect(componentFor("services/api/README.md", map)).toBe("services/api");
+    expect(componentFor("web/index.ts", map)).toBe("web");
+    expect(componentFor("docs/guide.md", map)).toBe("docs");
+    expect(componentFor("LICENSE", map)).toBe(REPOSITORY_ROOT);
+  });
+
+  it("keeps one component when the map and a project root share an id", () => {
+    const sameId = { ...MAP, components: [{ ...MAP.components[0], id: "web", paths: ["web/src/"] }], interfaces: [] };
+    writeFileSync(join(at(), "component-map.json"), JSON.stringify(sameId));
+    const map = loadComponentMap(at());
+    expect(map.components.filter((c) => c.id === "web")).toEqual([
+      expect.objectContaining({ description: "Public HTTP API" }),
+    ]);
+    expect(componentFor("web/package.json", map)).toBe("web");
+  });
+
+  it("prefers the manifest to a committed map", () => {
+    writeFileSync(join(at(), "component-map.json"), JSON.stringify(MAP));
+    writeFileSync(join(at(), MANIFEST_FILE), manifest([{ id: "web", paths: ["web/**"] }]));
+    expect(loadComponentMap(at()).source).toBe("manifest");
+  });
+
+  it("infers components, with the reason, when the committed map cannot be used", () => {
+    writeFileSync(join(at(), "component-map.json"), JSON.stringify({ ...MAP, title: undefined }));
+    const invalid = loadComponentMap(at());
+    expect(invalid.source).toBe("inferred");
+    expect(invalid.components.length).toBe(3);
+    expect(invalid.warnings).toEqual([
+      expect.stringMatching(/^component-map\.json is not used: title: .*; components are inferred from project roots$/),
+    ]);
+    writeFileSync(join(at(), "component-map.json"), "{");
+    expect(loadComponentMap(at()).warnings[0]).toContain("the map file is not valid JSON");
   });
 });

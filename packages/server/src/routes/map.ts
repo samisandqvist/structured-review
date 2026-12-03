@@ -15,6 +15,7 @@ import { checkMap } from "../map/check.js";
 import { objectType } from "../map/base.js";
 import { compareVersions } from "../map/change.js";
 import { exportPage, loadExportAssets } from "../map/export.js";
+import { loadRepositoryMap, MAP_FILE } from "../map/repository.js";
 import type { MapModel, ResolvedMap } from "../map/types.js";
 import type { ReviewSession } from "../types.js";
 import { snapshot, staleness } from "../staleness.js";
@@ -28,6 +29,7 @@ interface MapSource {
 }
 
 type Handler = (c: Context, session: ReviewSession, source: MapSource) => Promise<Response> | Response;
+type WithSource = (handler: Handler) => (c: Context) => Promise<Response>;
 
 /** The component map of a session: evidence for the LLM, a dry-run check,
  *  submit (stored only when the fidelity check passes) and read. A review
@@ -36,9 +38,8 @@ type Handler = (c: Context, session: ReviewSession, source: MapSource) => Promis
 export function createMapRoute(ctx: AppContext) {
   const router = new Hono();
   const root = ctx.repoRoot!;
-  const fileExistsIn = (dir: string) => (file: string) => existsSync(join(dir, file));
 
-  const withSource = (handler: Handler) => async (c: Context) => {
+  const withSource: WithSource = (handler) => async (c) => {
     const session = getSession(ctx.db, c.req.param("id")!);
     if (!session) return c.json({ error: "not found" }, 404);
     if (!ctx.graphProvider.getReferenceIndex) {
@@ -99,8 +100,59 @@ export function createMapRoute(ctx: AppContext) {
     }),
   );
 
+  addRepositoryMapRoutes(router, ctx, withSource);
   addStoredMapRoutes(router, ctx);
   return router;
+}
+
+const fileExistsIn = (dir: string) => (file: string) => existsSync(join(dir, file));
+
+/** The map the repository commits, joined from its files and checked against the working tree. */
+async function checkRepositoryMap(ctx: AppContext, source: MapSource) {
+  const root = ctx.repoRoot!;
+  const loaded = loadRepositoryMap(root);
+  if (!loaded) return null;
+  const head = source.baseSha ? await headIndex(ctx) : source.index;
+  const { model, map } = checkMap(loaded.model, head, fileExistsIn(root));
+  const problems = loaded.problems.map((message) => ({ rule: "model" as const, message }));
+  const report = {
+    ...map.report,
+    ok: map.report.ok && problems.length === 0,
+    issues: [...problems, ...map.report.issues],
+  };
+  return { model, map: { ...map, report }, files: loaded.files };
+}
+
+/**
+ * Check and submit for the map the repository commits. The committed map
+ * describes the working tree, so it is checked there. In a review session the
+ * same model is also applied to the base, where the code the change adds is
+ * missing, and the change is the difference between the two.
+ */
+function addRepositoryMapRoutes(router: Hono, ctx: AppContext, withSource: WithSource): void {
+  const missing = (c: Context) => c.json({ error: `the repository has no ${MAP_FILE}`, phase: "map" }, 404);
+
+  router.post(
+    "/:id/map/repository/check",
+    withSource(async (c, _session, source) => {
+      const checked = await checkRepositoryMap(ctx, source);
+      return checked ? c.json({ report: checked.map.report, files: checked.files }) : missing(c);
+    }),
+  );
+
+  router.put(
+    "/:id/map/repository",
+    withSource(async (c, session, source) => {
+      const checked = await checkRepositoryMap(ctx, source);
+      if (!checked) return missing(c);
+      const { model, map, files } = checked;
+      if (!map.report.ok) return c.json({ error: "the map fails the fidelity check", report: map.report, files }, 422);
+      const base = source.baseSha ? checkMap(model, source.index, fileExistsIn(source.root)).map : map;
+      const stored = { ...(await withChange(ctx, session, source, { model, base })), report: map.report, files };
+      saveMap(ctx.db, session.id, { model, map: stored, ...snapshot(ctx.repoRoot!) });
+      return c.json({ report: map.report, files, ...(stored.change ? { change: stored.change } : {}) });
+    }),
+  );
 }
 
 /** Reading the stored map: as JSON for the web view, and as a self-contained page. */
@@ -180,7 +232,10 @@ async function withChange(
   }));
   const files = changedFileStatuses(sha, root) ?? [];
   const head = await headIndex(ctx);
-  return { ...checked.base, change: compareVersions({ ...checked, head, nodes, files, changedLines }, sha) };
+  return {
+    ...checked.base,
+    change: compareVersions({ ...checked, head, nodes, files, changedLines, fileExists: fileExistsIn(root) }, sha),
+  };
 }
 
 /** Files the head has under a path the base lacks: candidates for components the change adds. */

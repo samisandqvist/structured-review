@@ -1,4 +1,6 @@
+
 ---
+
 name: structured-review
 description: Walk a reviewer through code changes along the call/dependency graph instead of a file tree. Produces a structured review plan, launches a local web UI for graph-based navigation, and exports node- and line-anchored comments.
 ---
@@ -67,6 +69,7 @@ an error. C# needs scip-dotnet (`dotnet tool install --global scip-dotnet`,
 .NET SDK 8+) on PATH or in `~/.dotnet/tools`; without it C# changes appear as
 residual-only with the same kind of warning.
 
+
 Setup flow:
 
 1. `srev serve` — starts (or reuses) the hub for the current repo; prints `baseUrl`.
@@ -95,8 +98,11 @@ Before grouping a substantial change, orient the reviewer to its shape.
 `srev shape --session <id> --pretty` lists the components the change touches,
 the contracts it changes, the consumers of those contracts that sit outside
 the change, renames and new directories. Components come from the repository's
-`.review-components.json` when it has one, and are otherwise inferred from
-project roots. The reviewer sees the same shape in the UI before the walk, so
+`.review-components.json` when it has one, then from the component map it
+commits (`component-map.json`: every part of the map, with its cross-process
+interfaces as contracts), and are otherwise inferred from project roots.
+Inferred components only mirror directories: say so when they are all the
+shape has, and do not present them as the structure. The reviewer sees the same shape in the UI before the walk, so
 the overview need not repeat it; point out what it means instead. A consumer
 outside the change is a question worth raising: does it still match the
 changed contract? Use the PR description to identify new dependencies and
@@ -105,11 +111,18 @@ conventions and a comparable existing feature when the change introduces a
 new layout or abstraction. Prefer local evidence over a generic framework
 template. Keep this pass brief and proportional to the change.
 
-When the shape lists more than one top-level component, offer the reviewer a
-component map of the change: the component-map skill builds it in the same
-session from the base commit, and the map then marks the changed parts, new
-and removed dependencies and touched contracts, and opens each changed item
-in this review. Do not build it for small changes unless asked.
+When the repository commits a `component-map.json` (the shape says "from the
+repository's component map"), run `srev map submit --session <id>` after
+creating the session: no model is written. The map then marks the changed
+parts, new and removed dependencies and touched contracts, and opens each
+changed item in this review. Give the reviewer its `url` with the review's. If
+the submit fails, the change and the committed map disagree: report the
+issues, and fix the map files only when the user asks for that.
+
+Otherwise, when the shape lists more than one top-level component, offer the
+reviewer a component map of the change: the component-map skill builds it in
+the same session from the base commit. Do not build it for small changes
+unless asked.
 
 Include consequential structural departures or unanswered design questions
 in the plan overview, with concrete paths or convention references. Phrase
@@ -142,7 +155,7 @@ each either a **flow** or an **orphan group**. The plan file is
 Steps for an LLM-authored plan:
 
 1. Gather the change's stated intent when available: `gh pr view --json
-   title,body`. Commit subjects already arrive in `srev context` as
+title,body`. Commit subjects already arrive in `srev context` as
    `commitSubjects` — no separate `git log` step. This is intent input, not
    diff reading — use the node diff command for code bodies. No PR or
    uninformative messages → proceed without; never block on missing intent.

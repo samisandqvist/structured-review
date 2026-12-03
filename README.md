@@ -151,8 +151,9 @@ a new feature with an established one and with the project's documented conventi
 
 The shape of the change shows where the change sits. Describe your repository's
 components, their contracts and their consumers in a
-[component manifest](docs/component-manifest.md) to name them; without one,
-components are inferred from project roots. The shape doesn't yet list new
+[component manifest](docs/component-manifest.md) to name them, or commit a
+[component map](docs/component-map.md#a-map-the-repository-commits); without
+either, components are inferred from project roots. The shape doesn't yet list new
 dependencies, compare a change with an existing feature, or check architectural
 conventions. Use review notes to keep those questions visible. [Ideas for improving this part of review](docs/review-experience-direction.md)
 describe possible additions; they are proposals, not shipped features.

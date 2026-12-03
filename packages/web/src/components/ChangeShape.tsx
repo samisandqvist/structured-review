@@ -27,7 +27,7 @@ function ShapeBody({ shape }: { shape: ChangeShape }) {
       <header className="shape__head">
         <h2 className="shape__title">Shape of the change</h2>
         <span className="shape__badge" title={sourceTitle(shape.source)}>
-          {shape.source === "manifest" ? "component manifest" : "inferred components"}
+          {SOURCE_LABELS[shape.source]}
         </span>
       </header>
       <p className="shape__summary" data-testid="shape-summary">
@@ -155,8 +155,19 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
+const SOURCE_LABELS: Record<ChangeShape["source"], string> = {
+  manifest: "component manifest",
+  map: "component map",
+  inferred: "inferred components",
+};
+
+const SOURCE_TITLES: Record<ChangeShape["source"], string> = {
+  manifest: "Components, contracts and consumers come from .review-components.json",
+  map: "Components come from the repository's component-map.json; contracts are its cross-process interfaces. Files the map leaves out belong to project roots and top-level directories.",
+  inferred:
+    "Components are project roots and top-level directories. Commit a component-map.json, or add .review-components.json, to name components, contracts and consumers.",
+};
+
 function sourceTitle(source: ChangeShape["source"]): string {
-  return source === "manifest"
-    ? "Components, contracts and consumers come from .review-components.json"
-    : "Components are project roots and top-level directories. Add .review-components.json to name components, contracts and consumers.";
+  return SOURCE_TITLES[source];
 }

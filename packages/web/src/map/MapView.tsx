@@ -50,6 +50,25 @@ export function startingPlace(map: ResolvedMap, sessionId: string, search: strin
   return fresh(level);
 }
 
+/** Where the model comes from: the repository's own map files, or a model written for this session. */
+function SourceTag({ files }: { files: string[] | undefined }) {
+  if (files) {
+    return (
+      <span className="tag" title={`Read from ${files.join(", ")} and checked against the index references`}>
+        repository map
+      </span>
+    );
+  }
+  return (
+    <span
+      className="tag"
+      title="Components and interfaces were inferred by an LLM from index references and checked against them"
+    >
+      inferred draft
+    </span>
+  );
+}
+
 function Crumbs({
   map,
   level,
@@ -124,12 +143,7 @@ function Toolbar({
     <div className="cmap-bar">
       <h1>Component map</h1>
       <Crumbs map={map} level={level} onOpen={onOpen} />
-      <span
-        className="tag"
-        title="Components and interfaces were inferred by an LLM from index references and checked against them"
-      >
-        inferred draft
-      </span>
+      <SourceTag files={map.files} />
       {stored.stale && (
         <span className="stale" data-testid="map-stale">
           ⚠ the code changed since this map was built (

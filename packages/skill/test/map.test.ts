@@ -86,12 +86,12 @@ describe("map client", () => {
 
   it("returns the report when the hub refuses a map", async () => {
     stubFetch(respond(422, { error: "the map fails the fidelity check", report: REPORT }));
-    expect(await submitMap(BASE, "s1", {})).toEqual({ ok: false, report: REPORT });
+    expect(await submitMap(BASE, "s1", { model: {} })).toEqual({ ok: false, report: REPORT });
   });
 
   it("throws on other hub errors", async () => {
     stubFetch(respond(404, { error: "not found" }));
-    await expect(submitMap(BASE, "s1", {})).rejects.toThrow("API error 404");
+    await expect(submitMap(BASE, "s1", { model: {} })).rejects.toThrow("API error 404");
   });
 });
 
@@ -195,12 +195,63 @@ describe("srev map commands", () => {
     });
   });
 
-  it("requires --model and a JSON model file", async () => {
-    await expect(runCli(["map", "check", "--session", "s1"])).rejects.toThrow(/^missing required flag --model/);
+  it("requires a JSON model file when --model names one", async () => {
     const bad = join(dir, "bad.json");
     writeFileSync(bad, "{");
     await expect(runCli(["map", "check", "--session", "s1", "--model", bad])).rejects.toThrow(/is not valid JSON/);
     rmSync(bad);
+  });
+});
+
+describe("srev map commands without --model", () => {
+  const FILES = ["component-map.json", "orders/component-map.json"];
+  const PASSED = { ...REPORT, ok: true, issues: [] };
+
+  it("checks the map the repository commits", async () => {
+    const fetchSpy = stubFetch(respond(200, { report: REPORT, files: FILES }));
+    const log = captureLog();
+    await runCli(["map", "check", "--session", "s1", "--port", "4999"]);
+    const [url, init] = fetchSpy.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe(`${BASE}/api/sessions/s1/map/repository/check`);
+    expect(init).toMatchObject({ method: "POST" });
+    expect(init.body).toBeUndefined();
+    expect(JSON.parse(log.mock.calls[0]![0] as string)).toEqual({ report: REPORT, files: FILES });
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("names the joined files before the report", async () => {
+    stubFetch(respond(200, { report: PASSED, files: FILES }));
+    const log = captureLog();
+    await runCli(["map", "check", "--session", "s1", "--port", "4999", "--pretty"]);
+    expect(log.mock.calls[0]![0]).toMatch(
+      /^map files: component-map\.json, orders\/component-map\.json\nfidelity check: passed/,
+    );
+  });
+
+  it("submits the map the repository commits", async () => {
+    const fetchSpy = stubFetch(respond(200, { report: PASSED, files: FILES }));
+    const log = captureLog();
+    await runCli(["map", "submit", "--session", "s1", "--port", "4999", "--pretty"]);
+    const [url, init] = fetchSpy.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe(`${BASE}/api/sessions/s1/map/repository`);
+    expect(init).toMatchObject({ method: "PUT" });
+    expect(init.body).toBeUndefined();
+    expect(log.mock.calls[0]![0]).toContain(`map stored: ${BASE}/?session=s1&view=map\nmap files: component-map.json`);
+  });
+
+  it("reports a refused submit with the files that were joined", async () => {
+    stubFetch(respond(422, { error: "the map fails the fidelity check", report: REPORT, files: FILES }));
+    const log = captureLog();
+    await runCli(["map", "submit", "--session", "s1", "--port", "4999", "--pretty"]);
+    expect(log.mock.calls[0]![0]).toMatch(/^map not stored\nmap files: component-map\.json, /);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("says when the repository commits no map", async () => {
+    stubFetch(respond(404, { error: "the repository has no component-map.json", phase: "map" }));
+    await expect(runCli(["map", "check", "--session", "s1", "--port", "4999"])).rejects.toThrow(
+      "the repository has no component-map.json",
+    );
   });
 });
 

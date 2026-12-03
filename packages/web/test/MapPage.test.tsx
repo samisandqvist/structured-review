@@ -155,6 +155,19 @@ describe("MapPage panel and states", () => {
     expect((await screen.findByTestId("map-stale")).textContent).toContain("new commits");
   });
 
+  it("says whether the model was written for the session or read from the repository", async () => {
+    stubMap(200);
+    const first = renderPage();
+    expect((await screen.findByText("inferred draft")).getAttribute("title")).toContain("inferred by an LLM");
+    first.unmount();
+    const map = { ...fixtureMap(), files: ["component-map.json", "orders/component-map.json"] };
+    stubMap(200, { map });
+    renderPage();
+    expect((await screen.findByText("repository map")).getAttribute("title")).toBe(
+      "Read from component-map.json, orders/component-map.json and checked against the index references",
+    );
+  });
+
   it("asks for a map when the session has none", async () => {
     stubMap(404);
     renderPage();

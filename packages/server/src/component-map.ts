@@ -1,12 +1,17 @@
 // The component manifest (`.review-components.json` at the repository root):
 // a repository's own description of its components, their contracts and who
 // consumes them. Optional; see docs/component-manifest.md for the format.
-// Without it, components are inferred from project roots.
+// Without it, components come from the map the repository commits
+// (`component-map.json`, see docs/component-map.md), and otherwise they are
+// inferred from project roots.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { matchGlob } from "./globs.js";
 import { findMarkerRoots } from "./graph/roots.js";
+import { parseMapModel } from "./map/model.js";
+import { loadRepositoryMap, MAP_FILE } from "./map/repository.js";
+import { componentsOfModel } from "./map/shape-components.js";
 
 export const MANIFEST_FILE = ".review-components.json";
 
@@ -19,12 +24,16 @@ export interface ComponentSpec {
   criticality: Criticality;
   contracts: { kind: string; paths: string[] }[];
   consumers: string[];
+  /** The components this one is a part of; set for the parts of a committed map. */
+  within?: string[];
 }
 
 export interface ComponentMap {
-  source: "manifest" | "inferred";
+  source: "manifest" | "map" | "inferred";
   components: ComponentSpec[];
   warnings: string[];
+  /** A committed map's own ownership rule: the deepest part whose paths claim the file. */
+  ownerOf?: (file: string) => string | undefined;
 }
 
 const globList = z.array(z.string().min(1)).min(1);
@@ -88,7 +97,7 @@ function dropUnknownConsumers(components: ComponentSpec[], warnings: string[]): 
   });
 }
 
-/** The repository's component map: its manifest when present and usable, else inferred project roots. */
+/** The repository's components: its manifest when present and usable, else its committed map, else inferred project roots. */
 export function loadComponentMap(repoRoot: string): ComponentMap {
   let text: string | null = null;
   try {
@@ -101,7 +110,32 @@ export function loadComponentMap(repoRoot: string): ComponentMap {
     if (components.length > 0) return { source: "manifest", components, warnings };
     return { source: "inferred", components: inferComponents(repoRoot), warnings: [...warnings, fallbackNotice()] };
   }
-  return { source: "inferred", components: inferComponents(repoRoot), warnings: [] };
+  return committedMap(repoRoot) ?? { source: "inferred", components: inferComponents(repoRoot), warnings: [] };
+}
+
+/**
+ * The components of the map the repository commits. Files the map leaves out
+ * belong to inferred components, so a map of one service does not hide the
+ * rest of a repository. A map that does not parse is reported and not used.
+ */
+function committedMap(repoRoot: string): ComponentMap | null {
+  const loaded = loadRepositoryMap(repoRoot);
+  if (!loaded) return null;
+  const inferred = inferComponents(repoRoot);
+  const { model, issues } = parseMapModel(loaded.model);
+  const problems = [...loaded.problems, ...issues.map((i) => i.message)];
+  if (problems.length > 0) {
+    const warning = `${MAP_FILE} is not used: ${problems[0]}; components are inferred from project roots`;
+    return { source: "inferred", components: inferred, warnings: [warning] };
+  }
+  const { components, ownerOf } = componentsOfModel(model);
+  const mapped = new Set(components.map((c) => c.id));
+  return {
+    source: "map",
+    components: [...components, ...inferred.filter((c) => !mapped.has(c.id))],
+    warnings: [],
+    ownerOf,
+  };
 }
 
 function fallbackNotice(): string {
@@ -127,10 +161,13 @@ export function inferComponents(repoRoot: string): ComponentSpec[] {
 
 /**
  * The component that owns `file`: the first component, in map order, with a
- * matching path glob. Files no component claims fall back to their top-level
- * directory in an inferred map, and to null (unassigned) under a manifest.
+ * matching path glob; under a committed map, the deepest part that claims the
+ * file. Files no component claims fall back to their top-level directory, and
+ * to null (unassigned) under a manifest.
  */
 export function componentFor(file: string, map: ComponentMap): string | null {
+  const part = map.ownerOf?.(file);
+  if (part) return part;
   const owner = map.components.find((c) => c.paths.some((glob) => matchGlob(file, glob)));
   if (owner) return owner.id;
   if (map.source === "manifest") return null;

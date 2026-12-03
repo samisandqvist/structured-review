@@ -144,3 +144,72 @@ describe("buildChangeShape: new directories and unclaimed files", () => {
     expect(shape.unassigned).toEqual([]);
   });
 });
+
+describe("buildChangeShape with the parts of a committed map", () => {
+  const part = (id: string, within: string[], consumers: string[] = []): ComponentMap["components"][number] => ({
+    id,
+    paths: [],
+    criticality: "normal",
+    contracts: consumers.length ? [{ kind: "Orders (http)", paths: ["orders/src/api/routes.ts"] }] : [],
+    consumers,
+    within,
+  });
+  const owners: Record<string, string> = {
+    "orders/src/api/routes.ts": "orders.api",
+    "orders/src/store/a.ts": "orders.store",
+    "orders/src/store/b.ts": "orders.store",
+    "shop/src/cart/checkout.ts": "shop.cart",
+    "billing/src/main.ts": "billing",
+  };
+  const parts: ComponentMap = {
+    source: "map",
+    warnings: [],
+    components: [
+      part("orders", []),
+      part("orders.api", ["orders"], ["shop", "ledger"]),
+      part("orders.store", ["orders"]),
+      part("shop", []),
+      part("shop.cart", ["shop"]),
+      part("billing", []),
+      part("ledger", []),
+    ],
+    ownerOf: (file) => owners[file],
+  };
+  const added = (path: string): FileChange => ({ path, status: "added" });
+  const shape = buildChangeShape(
+    [
+      added("billing/src/main.ts"),
+      added("orders/README.md"),
+      added("orders/src/api/routes.ts"),
+      added("orders/src/store/a.ts"),
+      added("orders/src/store/b.ts"),
+      added("shop/src/cart/checkout.ts"),
+    ],
+    parts,
+    (dir) => dir !== "orders" && !dir.startsWith("orders/") && !dir.startsWith("shop/src/cart"),
+  );
+
+  it("lists the parts of a component after it, largest component first", () => {
+    expect(shape.source).toBe("map");
+    expect(shape.components.map((c) => c.id)).toEqual(["orders", "orders.store", "orders.api", "billing", "shop.cart"]);
+  });
+
+  it("counts a consumer as changed when one of its parts is", () => {
+    expect(shape.components.find((c) => c.id === "orders.api")!.consumers).toEqual([
+      { id: "shop", inChange: true },
+      { id: "ledger", inChange: false },
+    ]);
+    expect(shape.outsideConsumers.map((o) => o.id)).toEqual(["ledger"]);
+  });
+
+  it("names a new directory once, at the component whose parts share it", () => {
+    const dirs = Object.fromEntries(shape.components.map((c) => [c.id, c.newDirectories]));
+    expect(dirs).toEqual({
+      orders: ["orders"],
+      "orders.store": [],
+      "orders.api": [],
+      billing: [],
+      "shop.cart": ["shop/src/cart"],
+    });
+  });
+});

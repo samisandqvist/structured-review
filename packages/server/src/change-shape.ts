@@ -64,26 +64,28 @@ export function buildChangeShape(
     else grouped.set(id, [...(grouped.get(id) ?? []), file]);
   }
 
+  // A consumer is in the change when it, or one of its parts, has a changed file.
+  const touched = new Set([...grouped.keys()].flatMap((id) => [id, ...(specs.get(id)?.within ?? [])]));
   const newDirs = newDirectories(changes, existedAtBase);
   const components = [...grouped].map(([id, files]): ShapeComponent => {
     const spec = specs.get(id);
     const changedContracts = [...new Set(files.flatMap((f) => (f.contract ? [f.contract] : [])))];
     const consumers = changedContracts.length
-      ? (spec?.consumers ?? []).map((c) => ({ id: c, inChange: grouped.has(c) }))
+      ? (spec?.consumers ?? []).map((c) => ({ id: c, inChange: touched.has(c) }))
       : [];
+    // A part leaves a new directory to the component it belongs to, when that one is listed too.
+    const listedAbove = (spec?.within ?? []).some((outer) => grouped.has(outer));
     return {
       id,
       ...(spec?.description !== undefined && { description: spec.description }),
       criticality: spec?.criticality ?? "normal",
       files,
-      newDirectories: newDirs.filter((dir) => files.some((f) => f.path.startsWith(`${dir}/`))),
+      newDirectories: listedAbove ? [] : newDirs.filter((dir) => files.some((f) => f.path.startsWith(`${dir}/`))),
       changedContracts,
       consumers,
     };
   });
-  components.sort(
-    (a, b) => RANK[a.criticality] - RANK[b.criticality] || b.files.length - a.files.length || a.id.localeCompare(b.id),
-  );
+  components.sort(inReadingOrder(components, specs));
 
   return {
     source: map.source,
@@ -92,6 +94,27 @@ export function buildChangeShape(
     unassigned,
     outsideConsumers: outsideConsumers(components, specs),
   };
+}
+
+/**
+ * Most critical first, then the component with most changed files. The parts
+ * of a component follow it, so a committed map reads as its tree.
+ */
+function inReadingOrder(
+  components: ShapeComponent[],
+  specs: Map<string, ComponentMap["components"][number]>,
+): (a: ShapeComponent, b: ShapeComponent) => number {
+  const topOf = (id: string) => specs.get(id)?.within?.at(-1) ?? id;
+  const sizes = new Map<string, number>();
+  for (const c of components) sizes.set(topOf(c.id), (sizes.get(topOf(c.id)) ?? 0) + c.files.length);
+  const isPart = (c: ShapeComponent) => Number(topOf(c.id) !== c.id);
+  return (a, b) =>
+    RANK[a.criticality] - RANK[b.criticality] ||
+    sizes.get(topOf(b.id))! - sizes.get(topOf(a.id))! ||
+    topOf(a.id).localeCompare(topOf(b.id)) ||
+    isPart(a) - isPart(b) ||
+    b.files.length - a.files.length ||
+    a.id.localeCompare(b.id);
 }
 
 /** For each added or renamed-to path, the topmost of its directories that is missing from the base tree. */

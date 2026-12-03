@@ -104,11 +104,18 @@ describe("ChangeShapeView", () => {
     };
     render(<ChangeShapeView sessionId="s" />);
     const badge = screen.getByText("inferred components");
-    expect(badge.getAttribute("title")).toContain("Add .review-components.json");
+    expect(badge.getAttribute("title")).toContain("Commit a component-map.json, or add .review-components.json");
     expect(screen.getByTestId("shape-summary")).toHaveTextContent(/^1 file in 1 component$/);
     expect(screen.queryByTestId("shape-outside")).not.toBeInTheDocument();
     expect(screen.queryByTestId("shape-unassigned")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("files"));
     expect(screen.getByText("lib/a.ts")).toBeInTheDocument();
+  });
+
+  it("names the repository's component map as the source of its components", () => {
+    shape = { ...manifestShape, source: "map", warnings: [] };
+    render(<ChangeShapeView sessionId="s" />);
+    const badge = screen.getByText("component map");
+    expect(badge.getAttribute("title")).toContain("the repository's component-map.json");
   });
 });

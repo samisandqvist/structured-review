@@ -175,4 +175,6 @@ export interface ResolvedMap {
   report: CheckReport;
   /** Set on a review session's map: the change between its base and the head. */
   change?: MapChange;
+  /** Set on a map the repository commits: the map files it was joined from. */
+  files?: string[];
 }

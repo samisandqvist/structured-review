@@ -48,8 +48,8 @@ const USAGE = `usage:
   srev comments --session <id>
   srev wait --session <id> [--until reviewed|commented] [--interval sec] [--timeout sec]
   srev map evidence --session <id> [--within <path>] [--full]
-  srev map check --session <id> --model <file.json>
-  srev map submit --session <id> --model <file.json> [--open]
+  srev map check --session <id> [--model <file.json>]    # without --model: the repository's component-map.json
+  srev map submit --session <id> [--model <file.json>] [--open]
   srev map get --session <id>
   srev map export --session <id> [--out <file.html>]
   srev gc [--repo <path>] [--all]

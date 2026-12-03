@@ -63,4 +63,9 @@ describe("prettyShape", () => {
     };
     expect(prettyShape(shape)).toBe("Components (inferred):");
   });
+
+  it("names the repository's component map", () => {
+    const shape: ChangeShape = { source: "map", warnings: [], components: [], unassigned: [], outsideConsumers: [] };
+    expect(prettyShape(shape)).toBe("Components (from the repository's component map):");
+  });
 });

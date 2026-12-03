@@ -2184,7 +2184,7 @@ var require_minimal = __commonJS({
     util.isString = function isString(value) {
       return typeof value === "string" || value instanceof String;
     };
-    util.isObject = function isObject2(value) {
+    util.isObject = function isObject3(value) {
       return value && typeof value === "object";
     };
     util.isset = /**
@@ -15393,8 +15393,8 @@ var require_dist = __commonJS({
         return ajv;
       }
       const [formats, exportName] = opts.mode === "fast" ? [formats_1.fastFormats, fastName] : [formats_1.fullFormats, fullName];
-      const list = opts.formats || formats_1.formatNames;
-      addFormats(ajv, list, formats, exportName);
+      const list2 = opts.formats || formats_1.formatNames;
+      addFormats(ajv, list2, formats, exportName);
       if (opts.keywords)
         (0, limit_1.default)(ajv);
       return ajv;
@@ -15406,11 +15406,11 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs, exportName) {
+    function addFormats(ajv, list2, fs, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
-      for (const f of list)
+      for (const f of list2)
         ajv.addFormat(f, fs[f]);
     }
     module.exports = exports = formatsPlugin;
@@ -15660,13 +15660,17 @@ var require_path_key = __commonJS({
   }
 });
 
-// node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/resolveCommand.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js
 var require_resolveCommand = __commonJS({
-  "node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
     var path = __require("path");
     var which2 = require_which();
     var getPathKey = require_path_key();
+    function getPathExt(env) {
+      const key = Object.keys(env).find((name) => name.toUpperCase() === "PATHEXT");
+      return key ? env[key] : void 0;
+    }
     function resolveCommandAttempt(parsed, withoutPathExt) {
       const env = parsed.options.env || process.env;
       const cwd = process.cwd();
@@ -15682,7 +15686,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which2.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path.delimiter : void 0
+          pathExt: withoutPathExt ? path.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -15702,28 +15706,61 @@ var require_resolveCommand = __commonJS({
   }
 });
 
-// node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/escape.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/escape.js
 var require_escape = __commonJS({
-  "node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/escape.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/escape.js"(exports, module) {
     "use strict";
-    var metaCharsRegExp = /([()\][%!^"`<>&|;, *?])/g;
+    var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
+    var lineBreakRegExp = /[\r\n]/;
+    function assertNoLineBreaks(arg) {
+      if (lineBreakRegExp.test(arg)) {
+        throw new TypeError("The command and its arguments cannot contain line breaks when executed through cmd.exe");
+      }
+    }
+    function escapePercent(arg) {
+      return arg.replace(/%/g, "%%cd:~,%");
+    }
+    function quoteArgument(arg, escapedQuote) {
+      let quoted = '"';
+      let backslashes = 0;
+      for (const char of arg) {
+        if (char === "\\") {
+          backslashes += 1;
+          continue;
+        }
+        if (char === '"') {
+          quoted += "\\".repeat(backslashes * 2) + escapedQuote;
+        } else {
+          quoted += "\\".repeat(backslashes) + char;
+        }
+        backslashes = 0;
+      }
+      return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+    }
     function escapeCommand(arg) {
-      arg = arg.replace(metaCharsRegExp, "^$1");
+      assertNoLineBreaks(arg);
+      return `"${escapePercent(arg)}"`;
+    }
+    function escapeArgument(arg) {
+      arg = `${arg}`;
+      assertNoLineBreaks(arg);
+      arg = quoteArgument(arg, '\\"');
+      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
       return arg;
     }
-    function escapeArgument(arg, doubleEscapeMetaChars) {
+    function escapeBatchCommand(arg) {
+      assertNoLineBreaks(arg);
+      return `"${escapePercent(arg)}"`;
+    }
+    function escapeBatchArgument(arg) {
       arg = `${arg}`;
-      arg = arg.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"');
-      arg = arg.replace(/(?=(\\+?)?)\1$/, "$1$1");
-      arg = `"${arg}"`;
-      arg = arg.replace(metaCharsRegExp, "^$1");
-      if (doubleEscapeMetaChars) {
-        arg = arg.replace(metaCharsRegExp, "^$1");
-      }
-      return arg;
+      assertNoLineBreaks(arg);
+      return escapePercent(quoteArgument(arg, '""'));
     }
     module.exports.command = escapeCommand;
     module.exports.argument = escapeArgument;
+    module.exports.batchCommand = escapeBatchCommand;
+    module.exports.batchArgument = escapeBatchArgument;
   }
 });
 
@@ -15755,9 +15792,9 @@ var require_shebang_command = __commonJS({
   }
 });
 
-// node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/readShebang.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js
 var require_readShebang = __commonJS({
-  "node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
     "use strict";
     var fs = __require("fs");
     var shebangCommand = require_shebang_command();
@@ -15768,8 +15805,14 @@ var require_readShebang = __commonJS({
       try {
         fd = fs.openSync(command, "r");
         fs.readSync(fd, buffer, 0, size, 0);
-        fs.closeSync(fd);
       } catch (e) {
+      } finally {
+        if (fd !== void 0) {
+          try {
+            fs.closeSync(fd);
+          } catch (e) {
+          }
+        }
       }
       return shebangCommand(buffer.toString());
     }
@@ -15777,9 +15820,9 @@ var require_readShebang = __commonJS({
   }
 });
 
-// node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/parse.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js
 var require_parse2 = __commonJS({
-  "node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/parse.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
     var path = __require("path");
     var resolveCommand = require_resolveCommand();
@@ -15787,7 +15830,8 @@ var require_parse2 = __commonJS({
     var readShebang = require_readShebang();
     var isWin = process.platform === "win32";
     var isExecutableRegExp = /\.(?:com|exe)$/i;
-    var isCmdShimRegExp = /node_modules[\\/].bin[\\/][^\\/]+\.cmd$/i;
+    var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
+    var trailingDotsAndSpacesRegExp = /[.\s]+$/;
     function detectShebang(parsed) {
       parsed.file = resolveCommand(parsed);
       const shebang = parsed.file && readShebang(parsed.file);
@@ -15798,19 +15842,32 @@ var require_parse2 = __commonJS({
       }
       return parsed.file;
     }
+    function isBatchFile(parsed, commandFile) {
+      if (commandFile) {
+        return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
+      }
+      const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
+      const file2 = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
+      return isBatchFileRegExp.test(file2 || command);
+    }
     function parseNonShell(parsed) {
       if (!isWin) {
         return parsed;
       }
+      parsed.command = parsed.command.replace(/"/g, "");
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        const needsDoubleEscapeMetaChars = isCmdShimRegExp.test(commandFile);
         parsed.command = path.normalize(parsed.command);
-        parsed.command = escape2.command(parsed.command);
-        parsed.args = parsed.args.map((arg) => escape2.argument(arg, needsDoubleEscapeMetaChars));
+        if (isBatchFile(parsed, commandFile)) {
+          parsed.command = escape2.batchCommand(commandFile ? path.normalize(commandFile) : parsed.command);
+          parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
+        } else {
+          parsed.command = escape2.command(parsed.command);
+          parsed.args = parsed.args.map((arg) => escape2.argument(arg));
+        }
         const shellCommand = [parsed.command].concat(parsed.args).join(" ");
-        parsed.args = ["/d", "/s", "/c", `"${shellCommand}"`];
+        parsed.args = ["/d", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
         parsed.command = process.env.comspec || "cmd.exe";
         parsed.options.windowsVerbatimArguments = true;
       }
@@ -15839,9 +15896,9 @@ var require_parse2 = __commonJS({
   }
 });
 
-// node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/enoent.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/enoent.js
 var require_enoent = __commonJS({
-  "node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/enoent.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/enoent.js"(exports, module) {
     "use strict";
     var isWin = process.platform === "win32";
     function notFoundError(original, syscall) {
@@ -15889,9 +15946,9 @@ var require_enoent = __commonJS({
   }
 });
 
-// node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/index.js
+// node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/index.js
 var require_cross_spawn = __commonJS({
-  "node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/index.js"(exports, module) {
+  "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/index.js"(exports, module) {
     "use strict";
     var cp = __require("child_process");
     var parse3 = require_parse2();
@@ -15922,9 +15979,9 @@ __export(flows_exports, {
   readFlows: () => readFlows
 });
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 function readFlows(root = repoRoot(), changedStableIds) {
-  const dbPath = process.env.CRG_GRAPH_DB || join13(root, ".code-review-graph", "graph.db");
+  const dbPath = process.env.CRG_GRAPH_DB || join14(root, ".code-review-graph", "graph.db");
   let db2;
   try {
     db2 = new DatabaseSync2(dbPath, { readOnly: true });
@@ -15980,9 +16037,9 @@ var init_flows = __esm({
 });
 
 // packages/server/src/index.ts
-import { existsSync as existsSync8 } from "node:fs";
+import { existsSync as existsSync9 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname as dirname2, join as join14 } from "node:path";
+import { dirname as dirname2, join as join15 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // node_modules/.pnpm/@hono+node-server@2.1.5_hono@4.13.13/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
@@ -17319,8 +17376,8 @@ var serve = (options, listeningListener) => {
 };
 
 // packages/server/src/app.ts
-import { existsSync as existsSync7 } from "node:fs";
-import { join as join12 } from "node:path";
+import { existsSync as existsSync8 } from "node:fs";
+import { join as join13 } from "node:path";
 
 // node_modules/.pnpm/hono@4.13.13/node_modules/hono/dist/request/constants.js
 var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
@@ -20746,8 +20803,8 @@ function computeResiduals(baseRef, nodeSpans, root) {
 // packages/server/src/coverage.ts
 function flowEntries(unit) {
   if (unit.kind !== "flow") return [];
-  const list = [...unit.flowEntryStableIds ?? [], ...unit.flowEntryStableId ? [unit.flowEntryStableId] : []];
-  return [...new Set(list)];
+  const list2 = [...unit.flowEntryStableIds ?? [], ...unit.flowEntryStableId ? [unit.flowEntryStableId] : []];
+  return [...new Set(list2)];
 }
 function unitCoverage(unit, flows, changed) {
   if (unit.kind === "flow") {
@@ -20777,9 +20834,9 @@ function orphanWalkIds(memberIds, byStable) {
   for (const m of members2) {
     const parent = m.residualKind ? members2.find((o) => !o.residualKind && o.file === m.file) : void 0;
     if (parent) {
-      const list = nestedByParent.get(parent.stableId) ?? [];
-      list.push(m.stableId);
-      nestedByParent.set(parent.stableId, list);
+      const list2 = nestedByParent.get(parent.stableId) ?? [];
+      list2.push(m.stableId);
+      nestedByParent.set(parent.stableId, list2);
     } else {
       topLevel.push(m);
     }
@@ -20787,9 +20844,9 @@ function orphanWalkIds(memberIds, byStable) {
   const byDir = /* @__PURE__ */ new Map();
   for (const n of topLevel) {
     const dir = dirOf2(n.file);
-    const list = byDir.get(dir) ?? [];
-    list.push(n.stableId, ...nestedByParent.get(n.stableId) ?? []);
-    byDir.set(dir, list);
+    const list2 = byDir.get(dir) ?? [];
+    list2.push(n.stableId, ...nestedByParent.get(n.stableId) ?? []);
+    byDir.set(dir, list2);
   }
   const out = [...byDir.values()].flat();
   for (const id of memberIds) if (!byStable.has(id)) out.push(id);
@@ -24532,7 +24589,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     }
     return propValues;
   });
-  const isObject2 = isObject;
+  const isObject3 = isObject;
   const catchall = def.catchall;
   let value;
   const memo2 = globalConfig.memoizer;
@@ -24540,7 +24597,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
-    if (!isObject2(input2)) {
+    if (!isObject3(input2)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -24676,7 +24733,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     return doc.compile();
   };
   let fastpass;
-  const isObject2 = isObject;
+  const isObject3 = isObject;
   const jit = !globalConfig.jitless;
   const allowsEval2 = allowsEval;
   const fastEnabled = jit && allowsEval2.value;
@@ -24685,7 +24742,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
-    if (!isObject2(input2)) {
+    if (!isObject3(input2)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -36961,8 +37018,8 @@ function finalize(ctx, schema) {
         compactTypeUnion(entry[1].def ?? entry[1].schema);
       }
     }
-    for (const rewrite of ctx.deferred)
-      rewrite();
+    for (const rewrite2 of ctx.deferred)
+      rewrite2();
     if (ctx.intersections.length) {
       const carriers = /* @__PURE__ */ new Map();
       for (const seen of ctx.seen.values()) {
@@ -37175,8 +37232,8 @@ var contributors = {
 function aggregateChecks(schema) {
   const agg = {};
   const def = schema._zod.def;
-  const list = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
-  for (const ch of list)
+  const list2 = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
+  for (const ch of list2)
     contributors[ch._zod.def.check]?.(agg, ch._zod.def);
   const bag = schema._zod.bag;
   if (bag.minimum !== void 0)
@@ -41560,11 +41617,469 @@ function createChangesRoute(ctx) {
 init_diff();
 
 // packages/server/src/component-map.ts
-import { readFileSync as readFileSync5 } from "node:fs";
-import { join as join8 } from "node:path";
+import { readFileSync as readFileSync6 } from "node:fs";
+import { join as join9 } from "node:path";
+
+// packages/server/src/map/model.ts
+var ID = /^[a-z0-9][a-z0-9._-]*$/;
+var RESERVED_ID = "system";
+var componentSchema = external_exports.object({
+  id: external_exports.string(),
+  name: external_exports.string().min(1),
+  parent: external_exports.string().nullable(),
+  meaning: external_exports.string(),
+  paths: external_exports.array(external_exports.string()).default([]),
+  external: external_exports.boolean().default(false),
+  utility: external_exports.boolean().default(false),
+  planned: external_exports.boolean().default(false)
+}).strict();
+var interfaceSchema = external_exports.object({
+  id: external_exports.string(),
+  name: external_exports.string().min(1),
+  provider: external_exports.string(),
+  requirers: external_exports.array(external_exports.string()).default([]),
+  meaning: external_exports.string(),
+  bind: external_exports.array(external_exports.string().min(1)).default([]),
+  kind: external_exports.string().min(1).optional(),
+  evidence: external_exports.array(external_exports.string().min(1)).default([]),
+  planned: external_exports.boolean().default(false),
+  handledBy: external_exports.array(external_exports.string()).default([]),
+  usedBy: external_exports.array(external_exports.string()).default([])
+}).strict();
+var modelSchema = external_exports.object({
+  title: external_exports.string(),
+  components: external_exports.array(componentSchema),
+  interfaces: external_exports.array(interfaceSchema).default([]),
+  undeclared: external_exports.array(
+    external_exports.object({ interface: external_exports.string(), requirer: external_exports.string(), component: external_exports.string().optional(), reason: external_exports.string() }).strict()
+  ).default([])
+});
+var EMPTY_MODEL = { title: "", components: [], interfaces: [], undeclared: [] };
+function parseMapModel(json3) {
+  const parsed = modelSchema.safeParse(json3);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => ({
+      rule: "model",
+      message: `${i.path.join(".") || "model"}: ${i.message}`
+    }));
+    return { model: EMPTY_MODEL, issues };
+  }
+  const model = parsed.data;
+  const messages = [
+    ...idIssues(model),
+    ...treeIssues(model.components),
+    ...componentIssues(model.components),
+    ...model.interfaces.flatMap((i) => interfaceIssues(i, model.components)),
+    ...undeclaredIssues(model)
+  ];
+  return { model, issues: messages.map((message) => ({ rule: "model", message })) };
+}
+function idIssues(model) {
+  return [
+    ...idsOf(
+      "component",
+      model.components.map((c) => c.id)
+    ),
+    ...idsOf(
+      "interface",
+      model.interfaces.map((i) => i.id)
+    )
+  ];
+}
+function idsOf(kind, ids) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const id of ids) {
+    if (seen.has(id)) out.push(`duplicate ${kind} id '${id}'`);
+    seen.add(id);
+    if (!ID.test(id)) out.push(`invalid ${kind} id '${id}'`);
+    else if (kind === "component" && id === RESERVED_ID) out.push(`reserved component id '${id}'`);
+  }
+  return out;
+}
+function treeIssues(components) {
+  const byId = new Map(components.map((c) => [c.id, c]));
+  const out = [];
+  for (const c of components) {
+    if (c.parent !== null && !byId.has(c.parent)) out.push(`component '${c.id}' has unknown parent '${c.parent}'`);
+  }
+  const reported = /* @__PURE__ */ new Set();
+  for (const c of components) {
+    const cycle = cycleFrom(c.id, byId);
+    if (!cycle || cycle.some((id) => reported.has(id))) continue;
+    cycle.forEach((id) => reported.add(id));
+    const first = components.find((x) => cycle.includes(x.id));
+    out.push(`parent cycle through '${first.id}'`);
+  }
+  if (components.length > 0 && !components.some((c) => c.parent === null)) out.push("the model has no root component");
+  return out;
+}
+function cycleFrom(id, byId) {
+  const path = [];
+  for (let at2 = id; at2 != null; at2 = byId.get(at2)?.parent) {
+    const seenAt = path.indexOf(at2);
+    if (seenAt >= 0) return path.slice(seenAt);
+    path.push(at2);
+  }
+  return void 0;
+}
+function plannedComponents(components) {
+  const byId = new Map(components.map((c) => [c.id, c]));
+  const planned = /* @__PURE__ */ new Set();
+  for (const c of components) {
+    const chain = cycleFrom(c.id, byId) ? [c.id] : ancestorsOf(c.id, byId);
+    if (chain.some((id) => byId.get(id)?.planned)) planned.add(c.id);
+  }
+  return planned;
+}
+function ancestorsOf(id, byId) {
+  const out = [];
+  for (let at2 = id; at2 != null; at2 = byId.get(at2)?.parent) out.push(at2);
+  return out;
+}
+function componentIssues(components) {
+  const hasParts = new Set(components.map((c) => c.parent).filter((p) => p !== null));
+  const planned = plannedComponents(components);
+  return components.flatMap((c) => {
+    const out = [];
+    if (c.external) {
+      if (c.paths.length > 0) out.push(`external component '${c.id}' has paths`);
+      if (c.utility) out.push(`external component '${c.id}' is a utility`);
+      if (hasParts.has(c.id)) out.push(`external component '${c.id}' has parts`);
+    } else if (c.paths.length === 0 && !planned.has(c.id)) {
+      out.push(`component '${c.id}' needs paths`);
+    }
+    if (c.utility && hasParts.has(c.id)) out.push(`utility '${c.id}' has parts`);
+    return out;
+  });
+}
+function interfaceIssues(i, components) {
+  const byId = new Map(components.map((c) => [c.id, c]));
+  const provider = byId.get(i.provider);
+  if (!provider) return [`interface '${i.id}' has unknown provider '${i.provider}'`];
+  const out = [
+    ...shapeIssues(i, provider),
+    ...i.requirers.flatMap((r) => requirerIssues(i, provider, byId.get(r), r)),
+    ...plannedIssues(i, byId)
+  ];
+  if (provider.utility) out.push(`utility '${provider.id}' cannot provide interface '${i.id}'`);
+  return out;
+}
+function shapeIssues(i, provider) {
+  if (i.kind !== void 0 && !i.planned) {
+    return i.bind.length > 0 ? [`cross-process interface '${i.id}' cannot have bind entries`] : [];
+  }
+  const out = i.planned ? plannedShapeIssues(i) : inProcessShapeIssues(i);
+  if (i.kind === void 0 && provider.external) {
+    out.push(`external '${provider.id}' can only provide cross-process interfaces ('${i.id}')`);
+  }
+  return out;
+}
+function inProcessShapeIssues(i) {
+  const out = [];
+  if (i.bind.length === 0) out.push(`interface '${i.id}' needs bind entries`);
+  if (i.evidence.length > 0) {
+    out.push(`in-process interface '${i.id}' cannot have evidence; set kind for a cross-process interface`);
+  }
+  return out;
+}
+function plannedShapeIssues(i) {
+  if (i.bind.length === 0 && i.evidence.length === 0) return [];
+  return [`planned interface '${i.id}' cannot have bind entries or evidence; remove planned once the code exists`];
+}
+function plannedIssues(i, byId) {
+  const planned = plannedComponents([...byId.values()]);
+  const out = [];
+  if (!i.planned && planned.has(i.provider)) {
+    out.push(`interface '${i.id}' of planned component '${i.provider}' must be planned`);
+  }
+  if (!i.planned && i.handledBy.length > 0) {
+    out.push(`interface '${i.id}' is not planned, so it cannot declare handledBy; its delegation comes from the code`);
+  }
+  for (const part of i.handledBy) {
+    if (!byId.has(part)) out.push(`handledBy of interface '${i.id}' names unknown part '${part}'`);
+    else if (!strictlyInside(part, i.provider, byId)) {
+      out.push(`handledBy part '${part}' of interface '${i.id}' is not inside its provider '${i.provider}'`);
+    }
+  }
+  for (const part of i.usedBy) {
+    if (!byId.has(part)) out.push(`usedBy of interface '${i.id}' names unknown part '${part}'`);
+    else if (!i.requirers.some((r) => strictlyInside(part, r, byId))) {
+      out.push(`usedBy part '${part}' of interface '${i.id}' is not inside one of its requirers`);
+    } else if (!i.planned && !planned.has(part)) {
+      out.push(`usedBy part '${part}' of interface '${i.id}' is not planned; its use comes from the code`);
+    }
+  }
+  return out;
+}
+var strictlyInside = (id, root, byId) => !cycleFrom(id, byId) && isInside2(id, root, byId);
+function requirerIssues(i, provider, requirer, id) {
+  if (!requirer) return [`interface '${i.id}' has unknown requirer '${id}'`];
+  if (requirer.id === provider.id) return [`interface '${i.id}' lists its provider '${id}' as a requirer`];
+  if (requirer.utility) return [`utility '${id}' cannot require interface '${i.id}'`];
+  if (requirer.parent !== provider.parent) {
+    return [`requirer '${id}' of interface '${i.id}' is not a sibling of provider '${provider.id}'`];
+  }
+  return [];
+}
+function undeclaredIssues(model) {
+  const interfaces = new Map(model.interfaces.map((i) => [i.id, i]));
+  const components = new Map(model.components.map((c) => [c.id, c]));
+  return model.undeclared.flatMap((u) => {
+    const iface = interfaces.get(u.interface);
+    if (!iface) return [`undeclared use names unknown interface '${u.interface}'`];
+    if (!components.has(u.requirer))
+      return [`undeclared use of '${u.interface}' names unknown component '${u.requirer}'`];
+    if (!u.reason.trim()) return [`undeclared use of '${u.interface}' by '${u.requirer}' needs a reason`];
+    return u.component === void 0 ? [] : scopeIssues(u, iface, components);
+  });
+}
+function scopeIssues(u, iface, components) {
+  const at2 = `undeclared use of '${u.interface}' by '${u.requirer}'`;
+  if (!components.has(u.component)) return [`${at2} names unknown part '${u.component}'`];
+  if (u.component === u.requirer || cycleFrom(u.component, components) || !isInside2(u.component, u.requirer, components))
+    return [`${at2} names '${u.component}', which is not a part inside '${u.requirer}'`];
+  if (!iface.requirers.includes(u.requirer))
+    return [`${at2} is scoped to '${u.component}', but '${u.requirer}' is not a declared requirer; drop the scope`];
+  return [];
+}
+function isInside2(id, root, components) {
+  for (let at2 = components.get(id)?.parent ?? null; at2 !== null; at2 = components.get(at2)?.parent ?? null)
+    if (at2 === root) return true;
+  return false;
+}
+
+// packages/server/src/map/repository.ts
+import { existsSync as existsSync4, readFileSync as readFileSync5 } from "node:fs";
+import { join as join8, posix as posix2 } from "node:path";
+var MAP_FILE = "component-map.json";
+var QUALIFIED_BIND = /^(.+\.[A-Za-z0-9]+):(.+)$/;
+var isObject2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var list = (v) => Array.isArray(v) ? v : [];
+var directoryOf = (file2) => file2.includes("/") ? posix2.dirname(file2) : "";
+var onStrings = (change) => (value) => {
+  if (typeof value === "string") return change(value);
+  return Array.isArray(value) ? value.map((v) => typeof v === "string" ? change(v) : v) : value;
+};
+function renamer(prefix, entries) {
+  const own2 = new Set(entries.flatMap((e) => isObject2(e) && typeof e.id === "string" ? [e.id] : []));
+  return onStrings((id) => own2.has(id) ? prefix + id : id);
+}
+function rebaser(dir) {
+  const path = (p) => dir === "" ? p : p === "" ? `${dir}/` : posix2.join(dir, p);
+  const bind = (entry) => {
+    const qualified = entry.match(QUALIFIED_BIND);
+    return qualified ? `${path(qualified[1])}:${qualified[2]}` : entry;
+  };
+  return { path: onStrings(path), bind: onStrings(bind) };
+}
+function rewrite(entry, fields) {
+  const out = { ...entry };
+  for (const [field, change] of Object.entries(fields)) if (field in entry) out[field] = change(entry[field]);
+  return out;
+}
+var Joiner = class {
+  constructor(root) {
+    this.root = root;
+  }
+  root;
+  files = [];
+  problems = [];
+  components = [];
+  interfaces = [];
+  undeclared = [];
+  /** Adds a map file and the files it links to; returns the file's content when it could be read. */
+  join(scope) {
+    const json3 = this.read(scope.file);
+    if (!json3) return void 0;
+    this.files.push(scope.file);
+    const component = renamer(scope.prefix, list(json3.components));
+    const iface = renamer(scope.prefix, list(json3.interfaces));
+    const at2 = rebaser(directoryOf(scope.file));
+    const links = [];
+    for (const entry of list(json3.components)) {
+      if (!isObject2(entry)) {
+        this.components.push(entry);
+        continue;
+      }
+      const { map: map2, ...rest } = entry;
+      const parent = (value) => value === null ? scope.owner : component(value);
+      const joined = rewrite(rest, { id: component, parent, paths: at2.path });
+      this.components.push(joined);
+      if (map2 !== void 0) links.push({ id: String(joined.id), map: map2 });
+    }
+    for (const entry of list(json3.interfaces)) {
+      this.interfaces.push(
+        isObject2(entry) ? rewrite(entry, {
+          id: iface,
+          provider: component,
+          requirers: component,
+          handledBy: component,
+          usedBy: component,
+          evidence: at2.path,
+          bind: at2.bind
+        }) : entry
+      );
+    }
+    for (const entry of list(json3.undeclared)) {
+      this.undeclared.push(
+        isObject2(entry) ? rewrite(entry, { interface: iface, requirer: component, component }) : entry
+      );
+    }
+    for (const link of links) this.follow(scope, link.id, link.map);
+    return json3;
+  }
+  follow(from, id, map2) {
+    const problem = (text) => this.problems.push(`${from.file}: the map of component '${id}' ${text}`);
+    if (typeof map2 !== "string" || map2 === "") return void problem("must be the path of a map file");
+    const file2 = posix2.normalize(posix2.join(directoryOf(from.file), map2));
+    if (posix2.isAbsolute(map2) || file2 === ".." || file2.startsWith("../")) {
+      return void problem(`('${map2}') is outside the repository`);
+    }
+    if (this.files.includes(file2)) return void problem(`('${file2}') is already part of the map`);
+    this.join({ file: file2, prefix: `${id}.`, owner: id });
+  }
+  read(file2) {
+    let text;
+    try {
+      text = readFileSync5(join8(this.root, file2), "utf8");
+    } catch {
+      this.problems.push(`${file2}: the map file cannot be read`);
+      return void 0;
+    }
+    try {
+      const json3 = JSON.parse(text);
+      if (isObject2(json3)) return json3;
+      this.problems.push(`${file2}: the map file must hold a JSON object`);
+    } catch (e) {
+      this.problems.push(`${file2}: the map file is not valid JSON: ${e.message}`);
+    }
+    return void 0;
+  }
+};
+function loadRepositoryMap(root) {
+  if (!existsSync4(join8(root, MAP_FILE))) return null;
+  const joiner = new Joiner(root);
+  const top2 = joiner.join({ file: MAP_FILE, prefix: "", owner: null });
+  return {
+    model: {
+      ...top2 && "title" in top2 ? { title: top2.title } : {},
+      components: joiner.components,
+      interfaces: joiner.interfaces,
+      undeclared: joiner.undeclared
+    },
+    files: joiner.files,
+    problems: joiner.problems
+  };
+}
+
+// packages/server/src/map/ownership.ts
+var GLOB = /[*?[]/;
+function patternMatches(pattern, file2) {
+  if (pattern === "") return true;
+  if (pattern.endsWith("/")) return file2.startsWith(pattern);
+  if (GLOB.test(pattern)) return matchGlob(file2, pattern);
+  return file2 === pattern || file2.startsWith(`${pattern}/`);
+}
+var ComponentTree = class {
+  constructor(components) {
+    this.components = components;
+    this.byId = new Map(components.map((c) => [c.id, c]));
+  }
+  components;
+  byId;
+  owners = /* @__PURE__ */ new Map();
+  get(id) {
+    return this.byId.get(id);
+  }
+  parentOf(id) {
+    return this.byId.get(id)?.parent ?? null;
+  }
+  childrenOf(id) {
+    return this.components.filter((c) => c.parent === id);
+  }
+  /** The component and its ancestors, self first. */
+  ancestors(id) {
+    const out = [];
+    for (let at2 = id; at2 !== null && this.byId.has(at2); at2 = this.parentOf(at2)) out.push(at2);
+    return out;
+  }
+  within(id, root) {
+    return this.ancestors(id).includes(root);
+  }
+  lca(a, b) {
+    const above = new Set(this.ancestors(a));
+    return this.ancestors(b).find((x) => above.has(x)) ?? null;
+  }
+  /** The child of `ancestor` on the way to `id`; undefined when `id` is not strictly below it. */
+  childToward(ancestor, id) {
+    return this.ancestors(id).find((x) => x !== ancestor && this.parentOf(x) === ancestor);
+  }
+  /** Parent/child steps from `from` up to its ancestor `to`. */
+  steps(from, to) {
+    const out = [];
+    for (const inner of this.ancestors(from)) {
+      if (inner === to) break;
+      out.push({ outer: this.parentOf(inner), inner });
+    }
+    return out;
+  }
+  ownerOf(file2) {
+    if (!this.owners.has(file2)) this.owners.set(file2, this.findOwner(file2));
+    return this.owners.get(file2);
+  }
+  findOwner(file2) {
+    let best;
+    for (const c of this.components) {
+      if (c.external) continue;
+      const depth = this.ancestors(c.id).length;
+      for (const pattern of c.paths) {
+        if (!patternMatches(pattern, file2)) continue;
+        if (!best || depth > best.depth || depth === best.depth && pattern.length > best.length) {
+          best = { id: c.id, depth, length: pattern.length };
+        }
+      }
+    }
+    return best?.id;
+  }
+};
+
+// packages/server/src/map/shape-components.ts
+function componentsOfModel(model) {
+  const tree = new ComponentTree(model.components);
+  const components = new Map(
+    model.components.map((c) => [
+      c.id,
+      {
+        id: c.id,
+        ...c.meaning ? { description: c.meaning } : {},
+        paths: [],
+        criticality: "normal",
+        contracts: [],
+        consumers: [],
+        within: tree.ancestors(c.id).slice(1)
+      }
+    ])
+  );
+  for (const iface of model.interfaces.filter((i) => i.kind !== void 0)) {
+    const kind = `${iface.name} (${iface.kind})`;
+    for (const file2 of iface.evidence) {
+      const owner = tree.ownerOf(file2);
+      if (!owner || !tree.within(owner, iface.provider)) continue;
+      const serving = components.get(owner);
+      const contract = serving.contracts.find((c) => c.kind === kind);
+      if (contract) contract.paths.push(file2);
+      else serving.contracts.push({ kind, paths: [file2] });
+      serving.consumers = [.../* @__PURE__ */ new Set([...serving.consumers, ...iface.requirers])];
+    }
+  }
+  return { components: [...components.values()], ownerOf: (file2) => tree.ownerOf(file2) };
+}
+
+// packages/server/src/component-map.ts
 var MANIFEST_FILE = ".review-components.json";
 var globList = external_exports.array(external_exports.string().min(1)).min(1);
-var componentSchema = external_exports.object({
+var componentSchema2 = external_exports.object({
   id: external_exports.string().trim().min(1),
   description: external_exports.string().optional(),
   paths: globList,
@@ -41585,7 +42100,7 @@ function parseManifest(text) {
   const warnings = [];
   const components = [];
   top2.data.components.forEach((entry, index) => {
-    const parsed = componentSchema.safeParse(entry);
+    const parsed = componentSchema2.safeParse(entry);
     if (!parsed.success) {
       warnings.push(`${MANIFEST_FILE}: component ${index + 1} skipped: ${describeIssue(parsed.error.issues[0])}`);
     } else if (components.some((c) => c.id === parsed.data.id)) {
@@ -41616,7 +42131,7 @@ function dropUnknownConsumers(components, warnings) {
 function loadComponentMap(repoRoot2) {
   let text = null;
   try {
-    text = readFileSync5(join8(repoRoot2, MANIFEST_FILE), "utf8");
+    text = readFileSync6(join9(repoRoot2, MANIFEST_FILE), "utf8");
   } catch {
   }
   if (text !== null) {
@@ -41624,7 +42139,26 @@ function loadComponentMap(repoRoot2) {
     if (components.length > 0) return { source: "manifest", components, warnings };
     return { source: "inferred", components: inferComponents(repoRoot2), warnings: [...warnings, fallbackNotice()] };
   }
-  return { source: "inferred", components: inferComponents(repoRoot2), warnings: [] };
+  return committedMap(repoRoot2) ?? { source: "inferred", components: inferComponents(repoRoot2), warnings: [] };
+}
+function committedMap(repoRoot2) {
+  const loaded = loadRepositoryMap(repoRoot2);
+  if (!loaded) return null;
+  const inferred = inferComponents(repoRoot2);
+  const { model, issues } = parseMapModel(loaded.model);
+  const problems = [...loaded.problems, ...issues.map((i) => i.message)];
+  if (problems.length > 0) {
+    const warning = `${MAP_FILE} is not used: ${problems[0]}; components are inferred from project roots`;
+    return { source: "inferred", components: inferred, warnings: [warning] };
+  }
+  const { components, ownerOf } = componentsOfModel(model);
+  const mapped = new Set(components.map((c) => c.id));
+  return {
+    source: "map",
+    components: [...components, ...inferred.filter((c) => !mapped.has(c.id))],
+    warnings: [],
+    ownerOf
+  };
 }
 function fallbackNotice() {
   return `${MANIFEST_FILE} has no usable component; components are inferred from project roots`;
@@ -41641,6 +42175,8 @@ function inferComponents(repoRoot2) {
   }));
 }
 function componentFor(file2, map2) {
+  const part = map2.ownerOf?.(file2);
+  if (part) return part;
   const owner = map2.components.find((c) => c.paths.some((glob) => matchGlob(file2, glob)));
   if (owner) return owner.id;
   if (map2.source === "manifest") return null;
@@ -41654,7 +42190,7 @@ function contractKindFor(file2, spec) {
 }
 
 // packages/server/src/change-shape.ts
-import { posix as posix2 } from "node:path";
+import { posix as posix3 } from "node:path";
 var RANK = { high: 0, normal: 1, low: 2 };
 function buildChangeShape(changes, map2, existedAtBase) {
   const specs = new Map(map2.components.map((c) => [c.id, c]));
@@ -41667,24 +42203,24 @@ function buildChangeShape(changes, map2, existedAtBase) {
     if (id === null) unassigned.push(file2);
     else grouped.set(id, [...grouped.get(id) ?? [], file2]);
   }
+  const touched2 = new Set([...grouped.keys()].flatMap((id) => [id, ...specs.get(id)?.within ?? []]));
   const newDirs = newDirectories(changes, existedAtBase);
   const components = [...grouped].map(([id, files]) => {
     const spec = specs.get(id);
     const changedContracts = [...new Set(files.flatMap((f) => f.contract ? [f.contract] : []))];
-    const consumers = changedContracts.length ? (spec?.consumers ?? []).map((c) => ({ id: c, inChange: grouped.has(c) })) : [];
+    const consumers = changedContracts.length ? (spec?.consumers ?? []).map((c) => ({ id: c, inChange: touched2.has(c) })) : [];
+    const listedAbove = (spec?.within ?? []).some((outer) => grouped.has(outer));
     return {
       id,
       ...spec?.description !== void 0 && { description: spec.description },
       criticality: spec?.criticality ?? "normal",
       files,
-      newDirectories: newDirs.filter((dir) => files.some((f) => f.path.startsWith(`${dir}/`))),
+      newDirectories: listedAbove ? [] : newDirs.filter((dir) => files.some((f) => f.path.startsWith(`${dir}/`))),
       changedContracts,
       consumers
     };
   });
-  components.sort(
-    (a, b) => RANK[a.criticality] - RANK[b.criticality] || b.files.length - a.files.length || a.id.localeCompare(b.id)
-  );
+  components.sort(inReadingOrder(components, specs));
   return {
     source: map2.source,
     warnings: map2.warnings,
@@ -41692,6 +42228,13 @@ function buildChangeShape(changes, map2, existedAtBase) {
     unassigned,
     outsideConsumers: outsideConsumers(components, specs)
   };
+}
+function inReadingOrder(components, specs) {
+  const topOf = (id) => specs.get(id)?.within?.at(-1) ?? id;
+  const sizes = /* @__PURE__ */ new Map();
+  for (const c of components) sizes.set(topOf(c.id), (sizes.get(topOf(c.id)) ?? 0) + c.files.length);
+  const isPart = (c) => Number(topOf(c.id) !== c.id);
+  return (a, b) => RANK[a.criticality] - RANK[b.criticality] || sizes.get(topOf(b.id)) - sizes.get(topOf(a.id)) || topOf(a.id).localeCompare(topOf(b.id)) || isPart(a) - isPart(b) || b.files.length - a.files.length || a.id.localeCompare(b.id);
 }
 function newDirectories(changes, existedAtBase) {
   const found = /* @__PURE__ */ new Set();
@@ -41703,7 +42246,7 @@ function newDirectories(changes, existedAtBase) {
   for (const change of changes) {
     if (change.status !== "added" && change.status !== "renamed") continue;
     let topmost = null;
-    for (let dir = posix2.dirname(change.path); dir !== "." && !exists(dir); dir = posix2.dirname(dir)) topmost = dir;
+    for (let dir = posix3.dirname(change.path); dir !== "." && !exists(dir); dir = posix3.dirname(dir)) topmost = dir;
     if (topmost) found.add(topmost);
   }
   return [...found].sort();
@@ -41746,8 +42289,8 @@ function createShapeRoute(ctx) {
 }
 
 // packages/server/src/routes/map.ts
-import { existsSync as existsSync6 } from "node:fs";
-import { join as join11 } from "node:path";
+import { existsSync as existsSync7 } from "node:fs";
+import { join as join12 } from "node:path";
 
 // packages/server/src/repo/maps.ts
 function saveMap(db2, sessionId, record2) {
@@ -42117,306 +42660,6 @@ function claim2(result, owned, i, symbol2, name) {
   });
 }
 
-// packages/server/src/map/model.ts
-var ID = /^[a-z0-9][a-z0-9._-]*$/;
-var RESERVED_ID = "system";
-var componentSchema2 = external_exports.object({
-  id: external_exports.string(),
-  name: external_exports.string().min(1),
-  parent: external_exports.string().nullable(),
-  meaning: external_exports.string(),
-  paths: external_exports.array(external_exports.string()).default([]),
-  external: external_exports.boolean().default(false),
-  utility: external_exports.boolean().default(false),
-  planned: external_exports.boolean().default(false)
-}).strict();
-var interfaceSchema = external_exports.object({
-  id: external_exports.string(),
-  name: external_exports.string().min(1),
-  provider: external_exports.string(),
-  requirers: external_exports.array(external_exports.string()).default([]),
-  meaning: external_exports.string(),
-  bind: external_exports.array(external_exports.string().min(1)).default([]),
-  kind: external_exports.string().min(1).optional(),
-  evidence: external_exports.array(external_exports.string().min(1)).default([]),
-  planned: external_exports.boolean().default(false),
-  handledBy: external_exports.array(external_exports.string()).default([]),
-  usedBy: external_exports.array(external_exports.string()).default([])
-}).strict();
-var modelSchema = external_exports.object({
-  title: external_exports.string(),
-  components: external_exports.array(componentSchema2),
-  interfaces: external_exports.array(interfaceSchema).default([]),
-  undeclared: external_exports.array(
-    external_exports.object({ interface: external_exports.string(), requirer: external_exports.string(), component: external_exports.string().optional(), reason: external_exports.string() }).strict()
-  ).default([])
-});
-var EMPTY_MODEL = { title: "", components: [], interfaces: [], undeclared: [] };
-function parseMapModel(json3) {
-  const parsed = modelSchema.safeParse(json3);
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => ({
-      rule: "model",
-      message: `${i.path.join(".") || "model"}: ${i.message}`
-    }));
-    return { model: EMPTY_MODEL, issues };
-  }
-  const model = parsed.data;
-  const messages = [
-    ...idIssues(model),
-    ...treeIssues(model.components),
-    ...componentIssues(model.components),
-    ...model.interfaces.flatMap((i) => interfaceIssues(i, model.components)),
-    ...undeclaredIssues(model)
-  ];
-  return { model, issues: messages.map((message) => ({ rule: "model", message })) };
-}
-function idIssues(model) {
-  return [
-    ...idsOf(
-      "component",
-      model.components.map((c) => c.id)
-    ),
-    ...idsOf(
-      "interface",
-      model.interfaces.map((i) => i.id)
-    )
-  ];
-}
-function idsOf(kind, ids) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const id of ids) {
-    if (seen.has(id)) out.push(`duplicate ${kind} id '${id}'`);
-    seen.add(id);
-    if (!ID.test(id)) out.push(`invalid ${kind} id '${id}'`);
-    else if (kind === "component" && id === RESERVED_ID) out.push(`reserved component id '${id}'`);
-  }
-  return out;
-}
-function treeIssues(components) {
-  const byId = new Map(components.map((c) => [c.id, c]));
-  const out = [];
-  for (const c of components) {
-    if (c.parent !== null && !byId.has(c.parent)) out.push(`component '${c.id}' has unknown parent '${c.parent}'`);
-  }
-  const reported = /* @__PURE__ */ new Set();
-  for (const c of components) {
-    const cycle = cycleFrom(c.id, byId);
-    if (!cycle || cycle.some((id) => reported.has(id))) continue;
-    cycle.forEach((id) => reported.add(id));
-    const first = components.find((x) => cycle.includes(x.id));
-    out.push(`parent cycle through '${first.id}'`);
-  }
-  if (components.length > 0 && !components.some((c) => c.parent === null)) out.push("the model has no root component");
-  return out;
-}
-function cycleFrom(id, byId) {
-  const path = [];
-  for (let at2 = id; at2 != null; at2 = byId.get(at2)?.parent) {
-    const seenAt = path.indexOf(at2);
-    if (seenAt >= 0) return path.slice(seenAt);
-    path.push(at2);
-  }
-  return void 0;
-}
-function plannedComponents(components) {
-  const byId = new Map(components.map((c) => [c.id, c]));
-  const planned = /* @__PURE__ */ new Set();
-  for (const c of components) {
-    const chain = cycleFrom(c.id, byId) ? [c.id] : ancestorsOf(c.id, byId);
-    if (chain.some((id) => byId.get(id)?.planned)) planned.add(c.id);
-  }
-  return planned;
-}
-function ancestorsOf(id, byId) {
-  const out = [];
-  for (let at2 = id; at2 != null; at2 = byId.get(at2)?.parent) out.push(at2);
-  return out;
-}
-function componentIssues(components) {
-  const hasParts = new Set(components.map((c) => c.parent).filter((p) => p !== null));
-  const planned = plannedComponents(components);
-  return components.flatMap((c) => {
-    const out = [];
-    if (c.external) {
-      if (c.paths.length > 0) out.push(`external component '${c.id}' has paths`);
-      if (c.utility) out.push(`external component '${c.id}' is a utility`);
-      if (hasParts.has(c.id)) out.push(`external component '${c.id}' has parts`);
-    } else if (c.paths.length === 0 && !planned.has(c.id)) {
-      out.push(`component '${c.id}' needs paths`);
-    }
-    if (c.utility && hasParts.has(c.id)) out.push(`utility '${c.id}' has parts`);
-    return out;
-  });
-}
-function interfaceIssues(i, components) {
-  const byId = new Map(components.map((c) => [c.id, c]));
-  const provider = byId.get(i.provider);
-  if (!provider) return [`interface '${i.id}' has unknown provider '${i.provider}'`];
-  const out = [
-    ...shapeIssues(i, provider),
-    ...i.requirers.flatMap((r) => requirerIssues(i, provider, byId.get(r), r)),
-    ...plannedIssues(i, byId)
-  ];
-  if (provider.utility) out.push(`utility '${provider.id}' cannot provide interface '${i.id}'`);
-  return out;
-}
-function shapeIssues(i, provider) {
-  if (i.kind !== void 0 && !i.planned) {
-    return i.bind.length > 0 ? [`cross-process interface '${i.id}' cannot have bind entries`] : [];
-  }
-  const out = i.planned ? plannedShapeIssues(i) : inProcessShapeIssues(i);
-  if (i.kind === void 0 && provider.external) {
-    out.push(`external '${provider.id}' can only provide cross-process interfaces ('${i.id}')`);
-  }
-  return out;
-}
-function inProcessShapeIssues(i) {
-  const out = [];
-  if (i.bind.length === 0) out.push(`interface '${i.id}' needs bind entries`);
-  if (i.evidence.length > 0) {
-    out.push(`in-process interface '${i.id}' cannot have evidence; set kind for a cross-process interface`);
-  }
-  return out;
-}
-function plannedShapeIssues(i) {
-  if (i.bind.length === 0 && i.evidence.length === 0) return [];
-  return [`planned interface '${i.id}' cannot have bind entries or evidence; remove planned once the code exists`];
-}
-function plannedIssues(i, byId) {
-  const planned = plannedComponents([...byId.values()]);
-  const out = [];
-  if (!i.planned && planned.has(i.provider)) {
-    out.push(`interface '${i.id}' of planned component '${i.provider}' must be planned`);
-  }
-  if (!i.planned && i.handledBy.length > 0) {
-    out.push(`interface '${i.id}' is not planned, so it cannot declare handledBy; its delegation comes from the code`);
-  }
-  for (const part of i.handledBy) {
-    if (!byId.has(part)) out.push(`handledBy of interface '${i.id}' names unknown part '${part}'`);
-    else if (!strictlyInside(part, i.provider, byId)) {
-      out.push(`handledBy part '${part}' of interface '${i.id}' is not inside its provider '${i.provider}'`);
-    }
-  }
-  for (const part of i.usedBy) {
-    if (!byId.has(part)) out.push(`usedBy of interface '${i.id}' names unknown part '${part}'`);
-    else if (!i.requirers.some((r) => strictlyInside(part, r, byId))) {
-      out.push(`usedBy part '${part}' of interface '${i.id}' is not inside one of its requirers`);
-    } else if (!i.planned && !planned.has(part)) {
-      out.push(`usedBy part '${part}' of interface '${i.id}' is not planned; its use comes from the code`);
-    }
-  }
-  return out;
-}
-var strictlyInside = (id, root, byId) => !cycleFrom(id, byId) && isInside2(id, root, byId);
-function requirerIssues(i, provider, requirer, id) {
-  if (!requirer) return [`interface '${i.id}' has unknown requirer '${id}'`];
-  if (requirer.id === provider.id) return [`interface '${i.id}' lists its provider '${id}' as a requirer`];
-  if (requirer.utility) return [`utility '${id}' cannot require interface '${i.id}'`];
-  if (requirer.parent !== provider.parent) {
-    return [`requirer '${id}' of interface '${i.id}' is not a sibling of provider '${provider.id}'`];
-  }
-  return [];
-}
-function undeclaredIssues(model) {
-  const interfaces = new Map(model.interfaces.map((i) => [i.id, i]));
-  const components = new Map(model.components.map((c) => [c.id, c]));
-  return model.undeclared.flatMap((u) => {
-    const iface = interfaces.get(u.interface);
-    if (!iface) return [`undeclared use names unknown interface '${u.interface}'`];
-    if (!components.has(u.requirer))
-      return [`undeclared use of '${u.interface}' names unknown component '${u.requirer}'`];
-    if (!u.reason.trim()) return [`undeclared use of '${u.interface}' by '${u.requirer}' needs a reason`];
-    return u.component === void 0 ? [] : scopeIssues(u, iface, components);
-  });
-}
-function scopeIssues(u, iface, components) {
-  const at2 = `undeclared use of '${u.interface}' by '${u.requirer}'`;
-  if (!components.has(u.component)) return [`${at2} names unknown part '${u.component}'`];
-  if (u.component === u.requirer || cycleFrom(u.component, components) || !isInside2(u.component, u.requirer, components))
-    return [`${at2} names '${u.component}', which is not a part inside '${u.requirer}'`];
-  if (!iface.requirers.includes(u.requirer))
-    return [`${at2} is scoped to '${u.component}', but '${u.requirer}' is not a declared requirer; drop the scope`];
-  return [];
-}
-function isInside2(id, root, components) {
-  for (let at2 = components.get(id)?.parent ?? null; at2 !== null; at2 = components.get(at2)?.parent ?? null)
-    if (at2 === root) return true;
-  return false;
-}
-
-// packages/server/src/map/ownership.ts
-var GLOB = /[*?[]/;
-function patternMatches(pattern, file2) {
-  if (pattern === "") return true;
-  if (pattern.endsWith("/")) return file2.startsWith(pattern);
-  if (GLOB.test(pattern)) return matchGlob(file2, pattern);
-  return file2 === pattern || file2.startsWith(`${pattern}/`);
-}
-var ComponentTree = class {
-  constructor(components) {
-    this.components = components;
-    this.byId = new Map(components.map((c) => [c.id, c]));
-  }
-  components;
-  byId;
-  owners = /* @__PURE__ */ new Map();
-  get(id) {
-    return this.byId.get(id);
-  }
-  parentOf(id) {
-    return this.byId.get(id)?.parent ?? null;
-  }
-  childrenOf(id) {
-    return this.components.filter((c) => c.parent === id);
-  }
-  /** The component and its ancestors, self first. */
-  ancestors(id) {
-    const out = [];
-    for (let at2 = id; at2 !== null && this.byId.has(at2); at2 = this.parentOf(at2)) out.push(at2);
-    return out;
-  }
-  within(id, root) {
-    return this.ancestors(id).includes(root);
-  }
-  lca(a, b) {
-    const above = new Set(this.ancestors(a));
-    return this.ancestors(b).find((x) => above.has(x)) ?? null;
-  }
-  /** The child of `ancestor` on the way to `id`; undefined when `id` is not strictly below it. */
-  childToward(ancestor, id) {
-    return this.ancestors(id).find((x) => x !== ancestor && this.parentOf(x) === ancestor);
-  }
-  /** Parent/child steps from `from` up to its ancestor `to`. */
-  steps(from, to) {
-    const out = [];
-    for (const inner of this.ancestors(from)) {
-      if (inner === to) break;
-      out.push({ outer: this.parentOf(inner), inner });
-    }
-    return out;
-  }
-  ownerOf(file2) {
-    if (!this.owners.has(file2)) this.owners.set(file2, this.findOwner(file2));
-    return this.owners.get(file2);
-  }
-  findOwner(file2) {
-    let best;
-    for (const c of this.components) {
-      if (c.external) continue;
-      const depth = this.ancestors(c.id).length;
-      for (const pattern of c.paths) {
-        if (!patternMatches(pattern, file2)) continue;
-        if (!best || depth > best.depth || depth === best.depth && pattern.length > best.length) {
-          best = { id: c.id, depth, length: pattern.length };
-        }
-      }
-    }
-    return best?.id;
-  }
-};
-
 // packages/server/src/map/resolve.ts
 var MAX_SAMPLES = 5;
 var MAX_TYPE_SYMBOLS = 8;
@@ -42496,9 +42739,9 @@ var Resolver = class {
       undeclared: iface ? this.isUndeclared(iface, requirer, component) : false
     };
     if (!iface) return this.uncoveredRef(provider, site, ref, def);
-    const list = this.out.sites.get(iface) ?? [];
-    list.push(site);
-    this.out.sites.set(iface, list);
+    const list2 = this.out.sites.get(iface) ?? [];
+    list2.push(site);
+    this.out.sites.set(iface, list2);
   }
   uncoveredRef(provider, site, ref, def) {
     const key = `${provider}\0${def.symbol}`;
@@ -42689,7 +42932,7 @@ function unclaimedFiles(files, tree, components) {
     group.push(file2);
     groups.set(owner, group);
   }
-  return [...groups].map(([component, list]) => ({ component, files: list }));
+  return [...groups].map(([component, list2]) => ({ component, files: list2 }));
 }
 function fileCounts(files, tree) {
   const counts = /* @__PURE__ */ new Map();
@@ -42791,8 +43034,8 @@ function unresolvedMap(model, issues, gaps) {
 // packages/server/src/map/base.ts
 init_diff();
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { existsSync as existsSync4, mkdirSync, readdirSync as readdirSync3, readFileSync as readFileSync6, rmSync as rmSync2, writeFileSync } from "node:fs";
-import { join as join9 } from "node:path";
+import { existsSync as existsSync5, mkdirSync, readdirSync as readdirSync3, readFileSync as readFileSync7, rmSync as rmSync2, writeFileSync } from "node:fs";
+import { join as join10 } from "node:path";
 var QUIET2 = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
 function objectType(sha, root) {
   try {
@@ -42803,17 +43046,17 @@ function objectType(sha, root) {
 }
 var UNHOOKED = ["-c", "core.hooksPath=/dev/null"];
 var checkoutOptions = () => ({ ...QUIET2, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: "1" } });
-var READY = join9(".git", "srev-ready");
+var READY = join10(".git", "srev-ready");
 function readyAt(dir) {
   try {
-    return readFileSync6(join9(dir, READY), "utf8").trim();
+    return readFileSync7(join10(dir, READY), "utf8").trim();
   } catch {
     return null;
   }
 }
 function originOf(dir) {
   try {
-    const config2 = join9(dir, ".git", "config");
+    const config2 = join10(dir, ".git", "config");
     return execFileSync3("git", ["config", "--file", config2, "--get", "remote.origin.url"], QUIET2).trim();
   } catch {
     return null;
@@ -42826,7 +43069,7 @@ function checkout(dir, repoRoot2, sha) {
   try {
     execFileSync3("git", [...UNHOOKED, "clone", "--shared", "--no-checkout", "-q", repoRoot2, dir], checkoutOptions());
     execFileSync3("git", [...UNHOOKED, "checkout", "-q", "--detach", sha], { cwd: dir, ...checkoutOptions() });
-    writeFileSync(join9(dir, READY), sha);
+    writeFileSync(join10(dir, READY), sha);
   } catch (e) {
     rmSync2(dir, { recursive: true, force: true });
     throw new GitError("base-checkout", `cannot check out base commit ${sha}: ${e.message}`);
@@ -42842,9 +43085,9 @@ var BaseIndexes = class {
   indexes = /* @__PURE__ */ new Map();
   /** The session's base checkout and its reference index, built on first use. */
   get(sessionId, repoRoot2, sha) {
-    const dir = join9(this.baseDir, sessionId);
+    const dir = join10(this.baseDir, sessionId);
     let pending = this.indexes.get(sessionId);
-    if (!pending || !existsSync4(dir)) {
+    if (!pending || !existsSync5(dir)) {
       pending = this.build(dir, repoRoot2, sha);
       this.indexes.set(sessionId, pending);
       pending.catch(() => this.indexes.delete(sessionId));
@@ -42853,16 +43096,16 @@ var BaseIndexes = class {
   }
   drop(sessionId) {
     this.indexes.delete(sessionId);
-    rmSync2(join9(this.baseDir, sessionId), { recursive: true, force: true });
+    rmSync2(join10(this.baseDir, sessionId), { recursive: true, force: true });
   }
   /** Removes the checkouts of `repoRoot` whose sessions are gone. Other
    *  repositories' hubs share the directory, so a checkout cloned from
    *  elsewhere, or one whose origin cannot be read, stays. */
   sweep(repoRoot2, sessions) {
-    if (!existsSync4(this.baseDir)) return;
+    if (!existsSync5(this.baseDir)) return;
     for (const entry of readdirSync3(this.baseDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || sessions.has(entry.name)) continue;
-      const dir = join9(this.baseDir, entry.name);
+      const dir = join10(this.baseDir, entry.name);
       if (originOf(dir) === repoRoot2) this.drop(entry.name);
     }
   }
@@ -42902,7 +43145,7 @@ function compareVersions(input2, baseSha) {
     ...componentChanges(input2, tree),
     crossings: crossed,
     surfaces: surfaces2,
-    ...delegationChanges(tree, input2.base, bound, crossed, surfaces2),
+    ...delegationChanges({ tree, base: input2.base, bound, fileExists: input2.fileExists }, crossed, surfaces2),
     touched: touched(input2, bound, changed, changedPaths)
   };
 }
@@ -42922,15 +43165,16 @@ function siteGuard(base, bound, changedPaths) {
     targets.set(key, (targets.get(key) ?? /* @__PURE__ */ new Set()).add(file2));
   };
   for (const i of base.interfaces) for (const b of i.bindings) add(i.id, b.name, b.file);
-  for (const [iface, list] of bound.bindings) for (const b of list) add(iface, b.name, b.file);
+  for (const [iface, list2] of bound.bindings) for (const b of list2) add(iface, b.name, b.file);
   return (iface, site) => changedPaths.has(site.file) || [...targets.get(`${iface}\0${site.symbol}`) ?? []].some((f) => changedPaths.has(f));
 }
 var delegationKey = (d) => `${d.interface}\0${d.side}\0${d.outer}\0${d.inner}`;
-function delegationChanges(tree, base, bound, crossed, surfaces2) {
+function delegationChanges({ tree, base, bound, fileExists }, crossed, surfaces2) {
   const removed = new Set(crossed.flatMap((c) => c.removed.map((s) => `${c.interface}\0${siteKey(s)}`)));
   const head = base.interfaces.map((i) => ({
     ...i,
     bindings: bound.bindings.get(i.id) ?? [],
+    evidenceFiles: resolveEvidence(i, tree, fileExists).files,
     sites: [
       ...i.sites.filter((s) => !removed.has(`${i.id}\0${siteKey(s)}`)),
       ...crossed.filter((c) => c.interface === i.id).flatMap((c) => c.added)
@@ -43029,23 +43273,23 @@ function placement(tree, changed, files) {
   return {
     components: [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([id, c]) => ({ id, ...c })),
     nodeComponents,
-    unmapped: [...unmapped].map(([component, list]) => ({ component, files: list }))
+    unmapped: [...unmapped].map(([component, list2]) => ({ component, files: list2 }))
   };
 }
 
 // packages/server/src/map/export.ts
-import { existsSync as existsSync5, readFileSync as readFileSync7 } from "node:fs";
-import { join as join10 } from "node:path";
+import { existsSync as existsSync6, readFileSync as readFileSync8 } from "node:fs";
+import { join as join11 } from "node:path";
 function loadExportAssets(webDistPath2) {
-  const dir = join10(webDistPath2, "export");
-  const script = join10(dir, "map.js");
-  const style = join10(dir, "map.css");
-  if (!existsSync5(script) || !existsSync5(style)) return void 0;
-  const noticesFile = join10(webDistPath2, "THIRD-PARTY-NOTICES.txt");
+  const dir = join11(webDistPath2, "export");
+  const script = join11(dir, "map.js");
+  const style = join11(dir, "map.css");
+  if (!existsSync6(script) || !existsSync6(style)) return void 0;
+  const noticesFile = join11(webDistPath2, "THIRD-PARTY-NOTICES.txt");
   return {
-    script: readFileSync7(script, "utf8"),
-    style: readFileSync7(style, "utf8"),
-    notices: existsSync5(noticesFile) ? readFileSync7(noticesFile, "utf8") : ""
+    script: readFileSync8(script, "utf8"),
+    style: readFileSync8(style, "utf8"),
+    notices: existsSync6(noticesFile) ? readFileSync8(noticesFile, "utf8") : ""
   };
 }
 var FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap";
@@ -43085,7 +43329,6 @@ ${inComment(assets.notices.trim())}
 function createMapRoute(ctx) {
   const router = new Hono3();
   const root = ctx.repoRoot;
-  const fileExistsIn = (dir) => (file2) => existsSync6(join11(dir, file2));
   const withSource = (handler) => async (c) => {
     const session = getSession(ctx.db, c.req.param("id"));
     if (!session) return c.json({ error: "not found" }, 404);
@@ -43143,8 +43386,47 @@ function createMapRoute(ctx) {
       return c.json({ report: map2.report, ...stored.change ? { change: stored.change } : {} });
     })
   );
+  addRepositoryMapRoutes(router, ctx, withSource);
   addStoredMapRoutes(router, ctx);
   return router;
+}
+var fileExistsIn = (dir) => (file2) => existsSync7(join12(dir, file2));
+async function checkRepositoryMap(ctx, source) {
+  const root = ctx.repoRoot;
+  const loaded = loadRepositoryMap(root);
+  if (!loaded) return null;
+  const head = source.baseSha ? await headIndex(ctx) : source.index;
+  const { model, map: map2 } = checkMap(loaded.model, head, fileExistsIn(root));
+  const problems = loaded.problems.map((message) => ({ rule: "model", message }));
+  const report2 = {
+    ...map2.report,
+    ok: map2.report.ok && problems.length === 0,
+    issues: [...problems, ...map2.report.issues]
+  };
+  return { model, map: { ...map2, report: report2 }, files: loaded.files };
+}
+function addRepositoryMapRoutes(router, ctx, withSource) {
+  const missing = (c) => c.json({ error: `the repository has no ${MAP_FILE}`, phase: "map" }, 404);
+  router.post(
+    "/:id/map/repository/check",
+    withSource(async (c, _session, source) => {
+      const checked = await checkRepositoryMap(ctx, source);
+      return checked ? c.json({ report: checked.map.report, files: checked.files }) : missing(c);
+    })
+  );
+  router.put(
+    "/:id/map/repository",
+    withSource(async (c, session, source) => {
+      const checked = await checkRepositoryMap(ctx, source);
+      if (!checked) return missing(c);
+      const { model, map: map2, files } = checked;
+      if (!map2.report.ok) return c.json({ error: "the map fails the fidelity check", report: map2.report, files }, 422);
+      const base = source.baseSha ? checkMap(model, source.index, fileExistsIn(source.root)).map : map2;
+      const stored = { ...await withChange(ctx, session, source, { model, base }), report: map2.report, files };
+      saveMap(ctx.db, session.id, { model, map: stored, ...snapshot(ctx.repoRoot) });
+      return c.json({ report: map2.report, files, ...stored.change ? { change: stored.change } : {} });
+    })
+  );
 }
 function addStoredMapRoutes(router, ctx) {
   const storedMap = (id) => {
@@ -43210,7 +43492,10 @@ async function withChange(ctx, session, source, checked) {
   }));
   const files = changedFileStatuses(sha, root) ?? [];
   const head = await headIndex(ctx);
-  return { ...checked.base, change: compareVersions({ ...checked, head, nodes, files, changedLines }, sha) };
+  return {
+    ...checked.base,
+    change: compareVersions({ ...checked, head, nodes, files, changedLines, fileExists: fileExistsIn(root) }, sha)
+  };
 }
 function addedFiles(sha, root) {
   return (changedFileStatuses(sha, root) ?? []).filter((f) => f.status === "added" || f.status === "renamed").map((f) => f.path).sort();
@@ -43272,7 +43557,7 @@ function createApp(ctx) {
   app2.route("/api/sessions", createChangesRoute(resolved));
   app2.route("/api/sessions", createShapeRoute(resolved));
   app2.route("/api/sessions", createMapRoute(resolved));
-  if (resolved.webDistPath && existsSync7(join12(resolved.webDistPath, "index.html"))) {
+  if (resolved.webDistPath && existsSync8(join13(resolved.webDistPath, "index.html"))) {
     app2.route("/", createStaticRoute(resolved.webDistPath));
   }
   return app2;
@@ -47259,11 +47544,11 @@ switch (which) {
 }
 function baseDir() {
   if (process.env.SREV_BASE_DIR) return process.env.SREV_BASE_DIR;
-  return join14(process.env.XDG_CACHE_HOME || join14(homedir(), ".cache"), "structured-review", "bases");
+  return join15(process.env.XDG_CACHE_HOME || join15(homedir(), ".cache"), "structured-review", "bases");
 }
 var here = dirname2(fileURLToPath2(import.meta.url));
-var webDistPath = [process.env.SREV_WEB_DIST, join14(here, "..", "..", "web", "dist"), join14(here, "..", "web")].find(
-  (p) => p && existsSync8(join14(p, "index.html"))
+var webDistPath = [process.env.SREV_WEB_DIST, join15(here, "..", "..", "web", "dist"), join15(here, "..", "web")].find(
+  (p) => p && existsSync9(join15(p, "index.html"))
 );
 var webBuilt = webDistPath !== void 0;
 var hostname3 = process.env.SREV_HOST || "127.0.0.1";

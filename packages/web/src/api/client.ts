@@ -175,7 +175,7 @@ export interface ShapeFile {
 
 /** GET /:id/shape: the change against the repository's components. */
 export interface ChangeShape {
-  source: "manifest" | "inferred";
+  source: "manifest" | "map" | "inferred";
   warnings: string[];
   components: {
     id: string;

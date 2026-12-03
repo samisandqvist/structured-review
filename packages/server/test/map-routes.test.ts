@@ -422,3 +422,120 @@ describe("review session map lifecycle", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("the map a repository commits", () => {
+  const wholeRepository = async () => {
+    const res = await send("/api/sessions", "POST", { branch: "HEAD", baseRef: EMPTY_TREE_SHA });
+    return ((await res.json()) as { session: { id: string } }).session.id;
+  };
+  const linked = {
+    ...MODEL,
+    components: [{ ...MODEL.components[0]!, map: "src/component-map.json" }, MODEL.components[3]!],
+    interfaces: [MODEL.interfaces[1]!],
+  };
+  const parts = {
+    components: [
+      { id: "store", name: "Store", parent: null, paths: ["store/"], meaning: "db" },
+      { id: "api", name: "API", parent: null, paths: ["api/"], meaning: "api" },
+    ],
+    interfaces: [{ id: "reads", name: "Reads", provider: "store", requirers: ["api"], meaning: "r", bind: ["getJob"] }],
+  };
+
+  it("answers 404 when the repository commits no map", async () => {
+    const id = await wholeRepository();
+    for (const [path, method] of [
+      ["map/repository/check", "POST"],
+      ["map/repository", "PUT"],
+    ] as const) {
+      const res = await app.request(`/api/sessions/${id}/${path}`, { method });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "the repository has no component-map.json", phase: "map" });
+    }
+  });
+
+  it("checks the joined files against the working tree", async () => {
+    write("component-map.json", JSON.stringify(linked));
+    write("src/component-map.json", JSON.stringify(parts));
+    const id = await wholeRepository();
+    const res = await app.request(`/api/sessions/${id}/map/repository/check`, { method: "POST" });
+    expect(await res.json()).toMatchObject({
+      report: { ok: true, coverage: { references: 1, covered: 1 } },
+      files: ["component-map.json", "src/component-map.json"],
+    });
+    expect((await app.request(`/api/sessions/${id}/map`)).status).toBe(404);
+  });
+
+  it("stores the joined model", async () => {
+    write("component-map.json", JSON.stringify(linked));
+    write("src/component-map.json", JSON.stringify(parts));
+    const id = await wholeRepository();
+    const put = await app.request(`/api/sessions/${id}/map/repository`, { method: "PUT" });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({
+      report: { ok: true },
+      files: ["component-map.json", "src/component-map.json"],
+    });
+    const got = (await (await app.request(`/api/sessions/${id}/map`)).json()) as {
+      model: { components: { id: string }[] };
+      map: { change?: unknown; files?: string[] };
+    };
+    expect(got.model.components.map((c) => c.id)).toEqual(["app", "feeds", "app.store", "app.api"]);
+    expect(got.map.files).toEqual(["component-map.json", "src/component-map.json"]);
+    expect(got.map.change).toBeUndefined();
+  });
+
+  it("reports a file it cannot join and refuses to store the map", async () => {
+    write("component-map.json", JSON.stringify(linked));
+    const id = await wholeRepository();
+    const check = await app.request(`/api/sessions/${id}/map/repository/check`, { method: "POST" });
+    const { report } = (await check.json()) as { report: { ok: boolean; issues: { rule: string; message: string }[] } };
+    expect(report.ok).toBe(false);
+    expect(report.issues[0]).toEqual({ rule: "model", message: "src/component-map.json: the map file cannot be read" });
+    const put = await app.request(`/api/sessions/${id}/map/repository`, { method: "PUT" });
+    expect(put.status).toBe(422);
+    expect(await put.json()).toMatchObject({
+      error: "the map fails the fidelity check",
+      files: ["component-map.json"],
+    });
+    expect((await app.request(`/api/sessions/${id}/map`)).status).toBe(404);
+  });
+});
+
+describe("the map a repository commits, in a review session", () => {
+  useReviewApp();
+  const HEAD_MODEL = {
+    ...REVIEW_MODEL,
+    interfaces: REVIEW_MODEL.interfaces.map((i) => (i.id === "writes" ? { ...i, requirers: ["worker", "api"] } : i)),
+  };
+
+  it("checks the committed map against the working tree, where the change is", async () => {
+    write("component-map.json", JSON.stringify(REVIEW_MODEL));
+    const id = await session();
+    const stale = await app.request(`/api/sessions/${id}/map/repository/check`, { method: "POST" });
+    const { report } = (await stale.json()) as { report: { ok: boolean; issues: { rule: string }[] } };
+    expect(report.ok).toBe(false);
+    expect(report.issues.map((i) => i.rule)).toEqual(["undeclared"]);
+    expect((await app.request(`/api/sessions/${id}/map/repository`, { method: "PUT" })).status).toBe(422);
+  });
+
+  it("stores the map with the change against the base", async () => {
+    write("component-map.json", JSON.stringify(HEAD_MODEL));
+    const id = await session();
+    const put = await app.request(`/api/sessions/${id}/map/repository`, { method: "PUT" });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ report: { ok: true }, change: { baseSha } });
+    const got = (await (await app.request(`/api/sessions/${id}/map`)).json()) as {
+      map: {
+        report: { ok: boolean };
+        change: { crossings: unknown[] };
+        interfaces: { id: string; sites: unknown[] }[];
+      };
+    };
+    expect(got.map.report.ok).toBe(true);
+    expect(got.map.change.crossings).toEqual([
+      expect.objectContaining({ interface: "writes", requirer: "api", status: "new" }),
+    ]);
+    expect(got.map.interfaces.find((i) => i.id === "writes")!.sites).toHaveLength(1);
+    expect(baseRoots).toEqual([join(baseDir, id)]);
+  });
+});
