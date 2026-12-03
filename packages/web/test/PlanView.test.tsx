@@ -437,7 +437,7 @@ describe("current chip visibility", () => {
     rerender(<PlanView sessionId="s1" currentNodeId="n2" onSelectNode={() => {}} />);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.instances[0]).toBe(screen.getByText("validateOrder").closest("button"));
-    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "nearest" }));
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
 
     // Re-rendering with the same selection must not scroll again (the reviewer
     // may have scrolled away on purpose to read the plan).

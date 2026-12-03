@@ -49,10 +49,13 @@ export function useUpdateNodeStatus(sessionId: string) {
       reviewStatus: "unreviewed" | "reviewed-clean" | "reviewed-commented" | "reviewed-elsewhere";
       reviewedInUnit?: number;
     }) => api.updateNodeStatus(sessionId, nodeId, reviewStatus, reviewedInUnit),
+    // Returns once the node list is fresh, so a caller's own onSuccess (move to
+    // the next node) runs after the plan has settled: a unit that this review
+    // completed has collapsed before the plan scrolls to the next node.
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["nodes", sessionId] });
-      qc.invalidateQueries({ queryKey: ["node", sessionId] });
-      qc.invalidateQueries({ queryKey: ["flows", sessionId] });
+      void qc.invalidateQueries({ queryKey: ["node", sessionId] });
+      void qc.invalidateQueries({ queryKey: ["flows", sessionId] });
+      return qc.invalidateQueries({ queryKey: ["nodes", sessionId] });
     },
   });
 }

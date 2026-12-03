@@ -11,19 +11,32 @@ let client: QueryClient;
 let node: Node;
 let stale: boolean;
 
+/** The review status the node list held at the moment the caller of the mutation was told it succeeded. */
+let listWhenTold: string | null;
+
 function Review() {
   const update = useUpdateNodeStatus("s");
+  const toldAfterwards = () => {
+    const list = client.getQueryData<{ nodes: Node[] }>(["nodes", "s"]);
+    listWhenTold = list?.nodes[0]?.reviewStatus ?? "no list";
+  };
   return (
     <>
       <StatusBar sessionId="s" />
       <PlanView sessionId="s" currentNodeId="n" onSelectNode={() => {}} />
       <button onClick={() => update.mutate({ nodeId: "n", reviewStatus: "reviewed-clean" })}>Review this change</button>
+      <button
+        onClick={() => update.mutate({ nodeId: "n", reviewStatus: "reviewed-clean" }, { onSuccess: toldAfterwards })}
+      >
+        Review and go on
+      </button>
     </>
   );
 }
 
 beforeEach(() => {
   stale = false;
+  listWhenTold = null;
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   });
@@ -102,6 +115,24 @@ describe("live review feedback", () => {
     await waitFor(() => expect(container.querySelector(".unit__progress")).toHaveTextContent("1/1"));
     expect(screen.getByTestId("unit-collapse")).toHaveAttribute("aria-label", "expand unit");
     expect(container.querySelector(".statusbar__progress")).toHaveTextContent("1/1");
+  });
+
+  it("tells the caller to go on only once the node list is fresh, so the plan has settled before it moves", async () => {
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <Review />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.querySelector(".unit__progress")).toHaveTextContent("0/1"));
+    expect(screen.getByTestId("unit-collapse")).toHaveAttribute("aria-label", "collapse unit");
+    vi.spyOn(api, "getNodes").mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return { nodes: [{ ...node }], edges: [] };
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review and go on" }));
+    await waitFor(() => expect(listWhenTold).not.toBeNull());
+    expect(listWhenTold).toBe("reviewed-clean");
+    await waitFor(() => expect(screen.getByTestId("unit-collapse")).toHaveAttribute("aria-label", "expand unit"));
   });
 
   it("shows the stale chip when the session snapshot no longer matches the tree", async () => {

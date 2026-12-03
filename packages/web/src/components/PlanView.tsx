@@ -592,7 +592,8 @@ function FlowTrack({
   );
 }
 
-/** Keeps the current chip visible in the scrolling plan list, for walks only: a click selects the
+/** Brings the current chip to the top of the scrolling plan list (below a margin that keeps its
+ *  surroundings readable, see `.step` in styles.css), for walks only: a click selects the
  *  chip under the pointer (already in view), so scrolling would move the plan away from it. On a
  *  walk only the node's home copy scrolls, never a cross-unit reference or a copy in another unit
  *  (several copies scrolling in turn used to leave the plan on the last one). Runs only when this
@@ -606,7 +607,7 @@ function useScrollIntoViewWhenCurrent(current: boolean, stableId: string, isRefe
   useEffect(() => {
     const el = ref.current;
     if (!scroll || !el || typeof el.scrollIntoView !== "function") return;
-    el.scrollIntoView({ block: "nearest" });
+    el.scrollIntoView({ block: "start" });
   }, [scroll]);
   return ref;
 }
