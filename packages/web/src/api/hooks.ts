@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Node, type CommentAnchor } from "./client.js";
 
 export function useSessions() {
@@ -10,12 +10,19 @@ export function useSession(sessionId: string) {
 export function useNodes(sessionId: string) {
   return useQuery({ queryKey: ["nodes", sessionId], queryFn: () => api.getNodes(sessionId) });
 }
+/**
+ * The selected node with its diff and relations. While the next node loads,
+ * the query keeps the node it had: an empty pane in between would flash the
+ * shape of the change on every walk step. With no selection there is no node.
+ */
 export function useNode(sessionId: string, nodeId: string | null) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["node", sessionId, nodeId],
     queryFn: () => api.getNode(sessionId, nodeId!),
     enabled: !!nodeId,
+    placeholderData: keepPreviousData,
   });
+  return { data: nodeId ? query.data : undefined };
 }
 export function useComments(sessionId: string) {
   return useQuery({ queryKey: ["comments", sessionId], queryFn: () => api.getComments(sessionId) });

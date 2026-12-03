@@ -4,6 +4,8 @@ import { SplitLayout } from "../src/components/SplitLayout.js";
 import { useUIStore } from "../src/store/ui.js";
 
 const mockMutate = vi.fn();
+/** What the node query still holds from the previous selection while the next one loads. */
+let kept: { id: string } | undefined;
 
 const nodes = [
   {
@@ -67,14 +69,15 @@ vi.mock("../src/api/hooks.js", () => ({
   useShape: () => ({ data: undefined }),
   useNodes: () => ({ data: { nodes, edges: [] } }),
   useNode: (_s: string, nodeId: string | null) => ({
-    data: nodeId
-      ? {
-          node: allNodes.find((n) => n.id === nodeId),
-          callers: nodeId === "n-a" ? [callerNode] : [],
-          callees: [],
-          diff: { oldText: "", newText: "", lines: [], totalLines: 0 },
-        }
-      : undefined,
+    data:
+      (kept ?? nodeId)
+        ? {
+            node: allNodes.find((n) => n.id === (kept?.id ?? nodeId)),
+            callers: nodeId === "n-a" ? [callerNode] : [],
+            callees: [],
+            diff: { oldText: "", newText: "", lines: [], totalLines: 0 },
+          }
+        : undefined,
   }),
   useUpdateNodeStatus: () => ({ mutate: mockMutate }),
   useBulkUpdateNodeStatus: () => ({ mutate: vi.fn() }),
@@ -85,6 +88,7 @@ vi.mock("../src/api/hooks.js", () => ({
 
 beforeEach(() => {
   mockMutate.mockClear();
+  kept = undefined;
   useUIStore.setState({ currentNodeId: null, walkPath: [] });
 });
 
@@ -177,5 +181,15 @@ describe("Divider", () => {
     expect(document.body.style.cursor).toBe("");
     fireEvent.mouseMove(document, { clientX: 800 });
     expect(useUIStore.getState().splitRatio).toBe(0.5);
+  });
+});
+
+describe("the diff pane while the next node loads", () => {
+  it("keeps showing a node, and acts on the selected one", () => {
+    kept = { id: "n-a" };
+    render(<SplitLayout sessionId="s1" currentNodeId="n-b" />);
+    expect(screen.queryByTestId("change-shape")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("✓ Mark reviewed"));
+    expect(mockMutate).toHaveBeenCalledWith({ nodeId: "n-b", reviewStatus: "reviewed-clean" });
   });
 });

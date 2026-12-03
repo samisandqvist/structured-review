@@ -141,7 +141,7 @@ export function SplitLayout({ sessionId, currentNodeId }: { sessionId: string; c
             borderLeft: "1px solid var(--line)",
           }}
         >
-          {currentNode ? (
+          {currentNode && currentNodeId ? (
             <>
               <div style={{ flex: 1, overflow: "auto", padding: "12px 14px" }}>
                 {walkPath.length > 0 && (
@@ -206,7 +206,7 @@ export function SplitLayout({ sessionId, currentNodeId }: { sessionId: string; c
                   className="btn btn--clean btn--lg"
                   onClick={() =>
                     updateStatus.mutate({
-                      nodeId: currentNode.id,
+                      nodeId: currentNodeId,
                       reviewStatus: "reviewed-clean",
                     })
                   }
@@ -217,7 +217,7 @@ export function SplitLayout({ sessionId, currentNodeId }: { sessionId: string; c
                   Next unreviewed →
                 </button>
               </div>
-              <CommentBox sessionId={sessionId} nodeId={currentNode.id} />
+              <CommentBox sessionId={sessionId} nodeId={currentNodeId} />
             </>
           ) : (
             <ChangeShapeView sessionId={sessionId} />
