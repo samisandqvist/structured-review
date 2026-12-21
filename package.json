@@ -38,7 +38,7 @@
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.0",
     "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/vitest-runner": "10.0.0",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "22.20.8",
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/coverage-v8": "5.1.2",
@@ -69,9 +69,6 @@
       "postcss@8.5.15": "8.5.18",
       "shell-quote@<1.11.0": "1.11.0",
       "source-map-js@<1.2.2": "1.2.2"
-    },
-    "patchedDependencies": {
-      "@stryker-mutator/vitest-runner@10.0.0": "patches/@stryker-mutator__vitest-runner@10.0.0.patch"
     }
   }
 }
