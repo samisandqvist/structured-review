@@ -185,7 +185,7 @@ All selected tools run locally without paid/private-repository service requireme
 
 | Package | Version / license | Where it ships                                             | Notice                                                                                                                               |
 | ------- | ----------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| elkjs   | 0.9.3, EPL-2.0    | Bundled, unmodified, into the web UI's component map chunk | `packages/web/public/THIRD-PARTY-NOTICES.txt`, copied into both plugin packages' `web/`, names the license and the source repository |
+| elkjs   | 0.12.2, EPL-2.0    | Bundled, unmodified, into the web UI's component map chunk | `packages/web/public/THIRD-PARTY-NOTICES.txt`, copied into both plugin packages' `web/`, names the license and the source repository |
 
 ## Deferred workflow practices and remaining gaps
 
