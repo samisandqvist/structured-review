@@ -309,9 +309,9 @@ describe("MapPage edge cases", () => {
     const { container } = renderPage();
     fireEvent.click(await node(container, "api"));
     const canvas = container.querySelector(".cmap-canvas")!;
-    fireEvent.pointerDown(canvas, { clientX: 10, clientY: 10 });
-    fireEvent.pointerMove(canvas, { clientX: 11, clientY: 11 });
-    fireEvent.pointerUp(canvas);
+    fireEvent.pointerDown(canvas, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(canvas, { clientX: 11, clientY: 11, pointerId: 1 });
+    fireEvent.pointerUp(canvas, { pointerId: 1 });
     expect(panel().textContent).toContain("Coverage");
   });
 
