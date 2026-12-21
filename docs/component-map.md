@@ -363,7 +363,7 @@ whole-repository session (`--base empty`) maps the working tree.
 
 ## Third-party software
 
-The page lays out diagrams with [elkjs](https://github.com/kieler/elkjs) 0.9.3,
+The page lays out diagrams with [elkjs](https://github.com/kieler/elkjs) 0.12.2,
 licensed under the Eclipse Public License 2.0. The web build ships its notice
 in `THIRD-PARTY-NOTICES.txt`, and an exported map page carries it in an HTML
 comment.

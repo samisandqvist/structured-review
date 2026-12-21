@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Shared runtime indexers. The launcher installs these into its writable data directory on first use.",
   "dependencies": {
-    "@sourcegraph/scip-python": "^0.6.6",
-    "@sourcegraph/scip-typescript": "^0.4.0"
+    "@sourcegraph/scip-python": "^0.6.8",
+    "@sourcegraph/scip-typescript": "^0.6.2"
   },
   "engines": {
     "node": ">=22.13"
